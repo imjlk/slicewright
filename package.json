@@ -75,7 +75,7 @@
     "@gunshi/plugin-completion": "1.0.0-rc.13",
     "fast-png": "8.0.0",
     "gunshi": "1.0.0-rc.13",
-    "typia": "15.1.0"
+    "typia": "15.5.0"
   },
   "peerDependencies": {
     "@playwright/test": "^1.64.0",
@@ -90,13 +90,13 @@
     }
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.0",
-    "@ttsc/evidence": "0.30.4",
-    "@ttsc/graph": "0.30.4",
-    "@ttsc/lint": "0.30.4",
-    "@types/node": "^22.0.0",
-    "playwright-core": "^1.64.0",
-    "ttsc": "0.30.4",
+    "@playwright/test": "^1.65.1",
+    "@ttsc/evidence": "0.38.1",
+    "@ttsc/graph": "0.38.1",
+    "@ttsc/lint": "0.38.1",
+    "@types/node": "^22.20.7",
+    "playwright-core": "^1.65.1",
+    "ttsc": "0.38.1",
     "typescript": "7.0.2"
   }
 }

@@ -11,6 +11,8 @@ import { promisify } from 'node:util';
 
 import typia from 'typia';
 
+import { consumerEnv } from './consumer-env.js';
+
 const execute = promisify(execFile);
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -132,7 +134,7 @@ async function run(
   try {
     const result = await execute(process.execPath, args, {
       cwd,
-      env,
+      env: consumerEnv(env, cwd === root ? undefined : cwd),
       maxBuffer: 16 * 1024 * 1024,
       timeout,
       windowsHide: true,

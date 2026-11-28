@@ -335,15 +335,17 @@ export function checksTargetCapabilities(): void {
   const vertical = layoutFromInsets({ left: 0, right: 0, top: 6, bottom: 6 }, 40, 30, {
     shape: 'three-vertical',
   });
-  const emulated = capabilityFindings(sliceTargets['phaser']!, vertical);
+  const { phaser: phaserTarget, css: cssTarget } = sliceTargets;
+  ok(phaserTarget && cssTarget, 'Expected the registered Phaser and CSS targets.');
+  const emulated = capabilityFindings(phaserTarget, vertical);
   strictEqual(emulated[0]?.code, 'target.emulated');
-  strictEqual(capabilityFindings(sliceTargets['css']!, vertical).length, 0);
+  strictEqual(capabilityFindings(cssTarget, vertical).length, 0);
 
   const tiledX = layoutFromInsets({ left: 6, right: 6, top: 6, bottom: 6 }, 40, 30, {
     tile: { x: true, y: false },
   });
-  strictEqual(capabilityFindings(sliceTargets['phaser']!, tiledX).length, 0);
-  ok(codes(capabilityFindings(sliceTargets['css']!, tiledX)).includes('target.tile'));
+  strictEqual(capabilityFindings(phaserTarget, tiledX).length, 0);
+  ok(codes(capabilityFindings(cssTarget, tiledX)).includes('target.tile'));
 
   const still = { x: axisFromSpans(40, []), y: axisFromSpans(30, []) };
   const fixed = exportForTarget('css', {
