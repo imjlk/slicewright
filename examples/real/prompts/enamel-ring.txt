@@ -1,0 +1,10 @@
+A single game UI panel background, late Art Deco game inventory panel, deep petrol enamel field, aged brushed brass double-line frame, small stepped brass fan ornaments confined to the four corners, clean parallel rails.
+Shape: a framed rectangle with an ornamented border; the inner area is one flat fill.
+Flat front view, no perspective, centered and filling the canvas edge to edge with only a few pixels of margin.
+Put all decoration in the four corners. Between the corners the edges are plain smooth bands with no pattern along them: no wood grain or texture running along the edge, no rope, chain, beads, vines, rivets, or repeated motifs.
+It will be stretched horizontally and vertically: the top and bottom edges must look identical at every horizontal position, the left and right edges identical at every vertical position.
+No text, letters, icons, symbols, or characters on it.
+Clean edges, no blur, no noise or grain.
+Transparent background; nothing outside the element.
+Aspect ratio: 1:1.
+Avoid: text or icons on the element; drop shadows or glows outside the element; perspective, tilt, or 3D camera angles; gradients or patterns along a stretch direction; decoration in the middle of an edge; rope, chain, bead, or vine patterns running along the edges; multiple elements or variants in one image; background scenery.

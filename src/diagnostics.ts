@@ -1,5 +1,5 @@
 import type { Finding } from './inspect.js';
-import { createRaster, pixelOffset, type Raster, type Rect } from './raster.js';
+import { containsPixel, createRaster, pixelOffset, type Raster, type Rect } from './raster.js';
 
 /** Where a finding is, in source pixels. */
 export interface DiagnosticMarker {
@@ -20,7 +20,7 @@ const opaqueAlpha = 224;
  * the partly transparent pixels inside the interior region.
  *
  * @evidence docs/spec.md#preview-diagnostics Locates nonuniform line pairs, tiled-span seams, and partly transparent interior pixels from the findings' details.
- * @evidenceReview docs/spec.md#preview-diagnostics #bb4d822 Checked this code against the section line by line and ran drawsDiagnostics green with pnpm test.
+ * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Traced a band-only finding through the excluded center and verified a legacy region-only finding still scans the whole region.
  */
 export function diagnosticMarkers(
   source: Raster,
@@ -54,7 +54,8 @@ export function diagnosticMarkers(
       pushMarker(markers, finding.code, 'line', rects);
     } else if (finding.code === 'alpha.interior') {
       const region = details['region'] as Partial<Rect> | undefined;
-      pushMarker(markers, finding.code, 'pixel', partialPixels(source, region));
+      const exclude = details['exclude'] as Rect | undefined;
+      pushMarker(markers, finding.code, 'pixel', partialPixels(source, region, exclude));
     }
   }
   return markers;
@@ -65,7 +66,7 @@ export function diagnosticMarkers(
  * yellow drawn over it, each marker over the ones before.
  *
  * @evidence docs/spec.md#preview-diagnostics Dims the source and draws line markers red and pixel markers yellow.
- * @evidenceReview docs/spec.md#preview-diagnostics #bb4d822 Checked this code against the section line by line and ran drawsDiagnostics green with pnpm test.
+ * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Reviewed the paint loop. It paints the returned rectangles in order, including only pixels selected for an alpha band.
  */
 export function renderDiagnostics(source: Raster, markers: readonly DiagnosticMarker[]): Raster {
   const out = createRaster(source.width, source.height);
@@ -100,7 +101,7 @@ function pushMarker(
   }
 }
 
-function partialPixels(source: Raster, region: Partial<Rect> | undefined): Rect[] {
+function partialPixels(source: Raster, region: Partial<Rect> | undefined, exclude?: Rect): Rect[] {
   const { x = 0, y = 0, width = 0, height = 0 } = region ?? {};
   const x0 = Math.max(0, x);
   const y0 = Math.max(0, y);
@@ -110,7 +111,7 @@ function partialPixels(source: Raster, region: Partial<Rect> | undefined): Rect[
   for (let row = y0; row < y1; row += 1) {
     for (let column = x0; column < x1; column += 1) {
       const alpha = source.data[pixelOffset(source, column, row) + 3] ?? 0;
-      if (alpha > 0 && alpha < opaqueAlpha) {
+      if (alpha > 0 && alpha < opaqueAlpha && !(exclude && containsPixel(exclude, column, row))) {
         pixels.push({ x: column, y: row, width: 1, height: 1 });
       }
     }

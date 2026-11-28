@@ -5,11 +5,12 @@ import { crc32 } from 'node:zlib';
 import { encode } from 'fast-png';
 
 import { defaultInspectOptions, inspectRaster } from '../src/inspect.js';
+import { layoutFromInsets, renderedLayoutSize } from '../src/layout.js';
 import { createSingleFrameAtlas, inspectAtlas } from '../src/phaser.js';
 import { decodePng, encodePng } from '../src/png.js';
 import { buildPromptPlan } from '../src/prompt.js';
 import { createRaster, pixelOffset } from '../src/raster.js';
-import { renderPreviewSheet, renderSlices } from '../src/render.js';
+import { renderLayout, renderPreviewSheet, renderSlices } from '../src/render.js';
 import { insetsToScale9Borders, isThreeSlice, scale9BordersToInsets } from '../src/slices.js';
 import { fillRect, ornament, panel, sameRaster, shadedBar } from './fixtures.js';
 
@@ -116,7 +117,7 @@ export function convertsPngLayoutsToRgba(): void {
 
 /**
  * @evidence docs/spec.md#preview-sheet Renders the source size losslessly, keeps corners at larger sizes, tiles whole periods, and lays out the sheet cells.
- * @evidenceReview docs/spec.md#preview-sheet #2b81f78 Reread the section after the missing-diagnostics-cell wording edit, checked this test's assertions against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Reviewed existing cell order, fixed sizing, zoom and limits alongside the separate target-size cases.
  */
 export function rendersSlicesAndPreviewSheets(): void {
   const source = panel(40, 30);
@@ -407,8 +408,54 @@ export function plansGenerationPrompts(): void {
   ok(bar.afterGeneration.some((step) => step.startsWith('Downscale to the target UI size')));
 }
 
+/**
+ * @evidence docs/spec.md#preview-sheet Compares reported sizes, rendered rasters and target cells for clamped, exact and fixed-axis requests.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Checked display size expectations for both axes, zoom, and oversized sheets.
+ */
+export function checksTargetDisplaySizes(): void {
+  const art = panel(40, 30);
+  const insets = { left: 5, right: 5, top: 5, bottom: 5 };
+  for (const [shape, expected] of [
+    ['nine', { width: 10, height: 50 }],
+    ['three', { width: 10, height: 30 }],
+    ['three-vertical', { width: 40, height: 50 }],
+  ] as const) {
+    const layout = layoutFromInsets(insets, art.width, art.height, { shape });
+    const requested = { width: 6, height: 50 };
+    const inspect = (targetSize: typeof requested) =>
+      inspectRaster(art, { ...defaultInspectOptions, layout, targetSize });
+    const report = inspect(requested);
+    deepStrictEqual(report.targetSize, { requested, rendered: expected, fits: false });
+    ok(report.findings.some((f) => f.code === 'size.target-mismatch' && f.severity === 'error'));
+    const raster = renderLayout(art, layout, requested.width, requested.height);
+    deepStrictEqual([raster.width, raster.height], [expected.width, expected.height]);
+    const sheet = renderPreviewSheet(art, layout, {
+      targetSize: requested,
+      zoom: 2,
+      cells: ['target'],
+    });
+    deepStrictEqual(sheet.cells, [
+      { label: 'target', x: 16, y: 16, width: expected.width * 2, height: expected.height * 2 },
+    ]);
+    deepStrictEqual(inspect(expected).targetSize, {
+      requested: expected,
+      rendered: expected,
+      fits: true,
+    });
+  }
+  const layout = layoutFromInsets({ left: 0, right: 0, top: 0, bottom: 0 }, 40, 30);
+  deepStrictEqual(renderedLayoutSize(layout, { width: 0, height: 0 }), { width: 1, height: 1 });
+  throws(() => renderedLayoutSize(layout, { width: -1, height: 10 }), RangeError);
+  throws(() => renderPreviewSheet(art, layout, { cells: ['target'] }), /target-size/);
+  throws(
+    () => renderPreviewSheet(art, layout, { targetSize: { width: 20000, height: 1 } }),
+    /sheet would be/,
+  );
+}
+
 void test('PNG input', convertsPngLayoutsToRgba);
 void test('rendering and preview sheets', rendersSlicesAndPreviewSheets);
+void test('target display sizes', checksTargetDisplaySizes);
 void test('Phaser scale9Borders', convertsToPhaserBorders);
 void test('atlas frames', checksAtlasFrames);
 void test('generation prompts', plansGenerationPrompts);

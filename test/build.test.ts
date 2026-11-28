@@ -135,6 +135,13 @@ export function buildsManifests(): void {
       BuildManifestError,
     );
 
+    // The pack output is known before the build writes its first piece.
+    throws(
+      () => runBuild({ out: 'json-output/all.JsoN', pieces: [{ input: 'bar.png' }] }, dir, dir),
+      /all\.png.*companion JSON/,
+    );
+    ok(!existsSync(join(dir, 'json-output')));
+
     // Without stylesheets, an image named like one is not a clash.
     const plain = runBuild(
       readBuildManifest({

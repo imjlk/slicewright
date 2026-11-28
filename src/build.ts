@@ -14,7 +14,7 @@ import typia, { type tags } from 'typia';
 import { defaultInspectOptions, type Finding, type InspectOptions } from './inspect.js';
 import { compareSet } from './compare.js';
 import { normalizeRaster, type NormalizeResult, type NormalizeStep } from './normalize.js';
-import { buildPack, type PackFilesResult } from './pack-files.js';
+import { buildPack, packedImagePathProblem, type PackFilesResult } from './pack-files.js';
 import { defaultPackOptions } from './pack.js';
 import { decodePng, encodePng } from './png.js';
 import type { Raster } from './raster.js';
@@ -364,6 +364,10 @@ export function runBuild(
         `The build output ${path} needs ${blocked} to be a directory, but it is a file.`,
       );
     }
+  }
+  const outputProblem = packedImagePathProblem(manifest.out);
+  if (outputProblem !== undefined) {
+    throw new BuildManifestError(outputProblem);
   }
   const write = (path: string, contents: string | Uint8Array): string => {
     if (overwrites(path)) {

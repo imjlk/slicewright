@@ -113,6 +113,7 @@ ARGUMENTS:
   input           PNG image
 
 OPTIONS:
+  --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout
   --watch                                  Inspect again when the image or --layout file changes. Print one JSON line per run.
   --insets <insets>                        Give insets instead of detecting them: l,r,t,b or h,v or n
   --borders <borders>                      Give Phaser scale9Borders x,y,w,h instead of insets
@@ -186,7 +187,8 @@ ARGUMENTS:
 
 OPTIONS:
   --out <out>                              Preview sheet PNG to write (required)
-  --cells <cells>                          Cells to show, comma-separated: guides,source,min,wide,tall,double,diagnostics
+  --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout
+  --cells <cells>                          Cells to show, comma-separated: guides,source,min,wide,tall,double,target,diagnostics
   --zoom <zoom>                            Scale every cell by this whole number (1-8), nearest-neighbor (default: 1)
   --max-width <max-width>                  Wrap cells to a new row past this sheet width (default: 2048)
   --watch                                  Render again when the image or --layout file changes. Print one JSON line per run.
@@ -408,7 +410,7 @@ ARGUMENTS:
   inputs           Atlas JSON files, such as the one-frame atlases normalize and export write, or plain PNGs
 
 OPTIONS:
-  --out <out>                              Packed PNG to write; the atlas goes next to it (required)
+  --out <out>                              Output image path such as ui.png; the companion JSON atlas is written automatically (required)
   --name <name>                            Texture key and file name for the atlas and stylesheet; defaults to the PNG name
   --spacing <spacing>                      Transparent pixels between frames (default: 2)
   --extrude <extrude>                      Pixels of each frame's edge repeated outward (default: 1)

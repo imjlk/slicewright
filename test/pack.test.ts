@@ -46,7 +46,7 @@ function pixel(raster: Raster, x: number, y: number): number[] {
 
 /**
  * @evidence docs/spec.md#atlas-packing Packs a panel, a bar, and a tiled rope panel: exact pixels, extrusion, spacing, kept borders and slicewright data, a passing atlas check, one usage, and refused inputs.
- * @evidenceReview docs/spec.md#atlas-packing #76a0a67 Checked the assertions against the section and ran this test green with pnpm test.
+ * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Reviewed the frame and pixel assertions for the in-memory packer against the packing contract.
  */
 export function packsAtlases(): void {
   const pieces = [
@@ -152,7 +152,7 @@ export function packsAtlases(): void {
 
 /**
  * @evidence docs/spec.md#atlas-packing Packs committed atlases from files: one load call, tiling flags, a stylesheet whose classes point at each frame's own image, no classes for frames that are part of an image, and refused trimmed frames.
- * @evidenceReview docs/spec.md#atlas-packing #76a0a67 Checked the assertions against the section and ran this test green with pnpm test.
+ * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Checked the PNG companion paths, case-insensitive stylesheet collision, and the existing non-CSS output case.
  */
 export function packsAtlasFiles(): void {
   // The stylesheet points at the examples by relative URL, which needs them on
@@ -343,7 +343,7 @@ export function packsAtlasFiles(): void {
           out: join(dir, 'x.json'),
           name: 'x',
         }),
-      /give the image a \.png name/,
+      /x\.png.*companion JSON/,
     );
     // Outputs that differ only in letter case collide before any exists.
     throws(
@@ -351,7 +351,7 @@ export function packsAtlasFiles(): void {
         buildPack({
           ...options,
           inputs: [join(dir, 'ui.json')],
-          out: join(dir, 'Y.json'),
+          out: join(dir, 'Y.CsS'),
           name: 'y',
         }),
       /give the image a \.png name/,
@@ -397,7 +397,7 @@ export function packsAtlasFiles(): void {
  * A file symlink is distinct from a directory alias; keep both covered.
  *
  * @evidence docs/spec.md#atlas-packing Refuses an output image that aliases an input through a file symlink; reports an explicit skip only when Windows denies creating the link.
- * @evidenceReview docs/spec.md#atlas-packing #76a0a67 Read the real-path overwrite rule and filePath implementation; this assertion passed in Linux and Windows CI, and local Windows reported the explicit EPERM skip.
+ * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Checked that the symlink probe still targets a PNG and exercises input alias protection independently of the JSON suffix guard.
  */
 export function refusesFileSymlinkOutput(context: TestContext): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-pack-symlink-'));

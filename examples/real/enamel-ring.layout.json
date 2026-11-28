@@ -1,0 +1,59 @@
+{
+  "regions": "single",
+  "layout": {
+    "x": {
+      "length": 320,
+      "segments": [
+        {
+          "start": 0,
+          "end": 159,
+          "kind": "fixed"
+        },
+        {
+          "start": 159,
+          "end": 160,
+          "kind": "stretch"
+        },
+        {
+          "start": 160,
+          "end": 320,
+          "kind": "fixed"
+        }
+      ]
+    },
+    "y": {
+      "length": 320,
+      "segments": [
+        {
+          "start": 0,
+          "end": 159,
+          "kind": "fixed"
+        },
+        {
+          "start": 159,
+          "end": 160,
+          "kind": "stretch"
+        },
+        {
+          "start": 160,
+          "end": 320,
+          "kind": "fixed"
+        }
+      ]
+    },
+    "content": {
+      "left": 72,
+      "right": 68,
+      "top": 71,
+      "bottom": 76
+    }
+  },
+  "findings": [
+    "alpha.interior",
+    "noise.tolerance",
+    "stretch.x.short",
+    "stretch.y.short",
+    "insets.large",
+    "insets.large"
+  ]
+}

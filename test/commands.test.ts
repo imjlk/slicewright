@@ -1,4 +1,7 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { cli } from 'gunshi';
@@ -164,4 +167,73 @@ export async function catalogMatchesDefinitions(): Promise<void> {
     );
   }
 }
+/**
+ * @evidence docs/spec.md#preview-sheet Exercises both command entry points on the generated enamel panel and checks target selection, geometry, and invalid requests.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Compared the reports and the preview cell with the panel's independently measured 319-pixel minimum.
+ * @evidence docs/spec.md#atlas-packing Verifies a JSON output name fails before any companion files are written.
+ * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Checked the default texture name case and the list of files after rejection.
+ */
+export async function checksGeneratedPanelCommands(): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-display-'));
+  const previous = process.exitCode;
+  const input = 'examples/real/enamel-ring.png';
+  try {
+    await rejects(
+      stdoutOf(['pack', input, '--out', join(dir, 'all.JsOn'), '--css']),
+      /all\.png.*companion JSON/,
+    );
+    deepStrictEqual(readdirSync(dir), []);
+    await rejects(
+      stdoutOf(['preview', input, '--out', join(dir, 'sheet.png'), '--cells', 'target']),
+      /--target-size/,
+    );
+    const args = [input, '--target-size', '200x148'];
+    const inspected = JSON.parse(await stdoutOf(['inspect', ...args]));
+    strictEqual(process.exitCode, 1);
+    strictEqual(inspected.ok, false);
+    const expected = {
+      requested: { width: 200, height: 148 },
+      rendered: { width: 319, height: 319 },
+      fits: false,
+    };
+    deepStrictEqual(inspected.targetSize, expected);
+    const alpha = inspected.findings.find(
+      (finding: { code: string }) => finding.code === 'alpha.interior',
+    );
+    strictEqual(alpha.details.area, 'band');
+    strictEqual(alpha.details.partial, 37467);
+    const out = join(dir, 'sheet.png');
+    process.exitCode = 0;
+    const preview = JSON.parse(
+      await stdoutOf(['preview', ...args, '--out', out, '--cells', 'target,diagnostics']),
+    );
+    strictEqual(process.exitCode, 0);
+    strictEqual(preview.ok, false);
+    deepStrictEqual(preview.targetSize, expected);
+    deepStrictEqual(
+      preview.cells.map((cell: { label: string; width: number; height: number }) => [
+        cell.label,
+        cell.width,
+        cell.height,
+      ]),
+      [
+        ['target', 319, 319],
+        ['diagnostics', 320, 320],
+      ],
+    );
+    deepStrictEqual(preview.diagnostics, [{ code: 'alpha.interior', kind: 'pixel', count: 37467 }]);
+    ok(existsSync(out));
+    for (const invalid of ['160', '-1x10', '1.5x2', '2x', '9007199254740992x1']) {
+      await rejects(
+        stdoutOf(['inspect', input, '--target-size=' + invalid]),
+        /--target-size takes/,
+      );
+    }
+  } finally {
+    process.exitCode = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 void test('command catalog', catalogMatchesDefinitions);
+void test('generated panel CLI and pack output names', checksGeneratedPanelCommands);

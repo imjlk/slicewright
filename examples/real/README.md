@@ -1,7 +1,7 @@
 # Generated UI samples
 
-Real model output, used to test slicewright beyond synthetic fixtures. Each
-image was generated with the GPT `image_gen` route of
+Real model output, used to test slicewright beyond synthetic fixtures. The
+original samples were generated with the GPT `image_gen` route of
 [sprite-gen](https://github.com/aldegad/sprite-gen) (`--provider codex`) from a
 `slicewright prompt` plan saved under `prompts/`, then normalized:
 
@@ -17,6 +17,12 @@ image was generated with the GPT `image_gen` route of
 | `bubble`, `bubble-tail` | chroma-green PNGs; the tail generated with the body as a reference | body: `key`, `normalize --width 320`; tail: `key`, `resize --crop --match-outline bubble.png` |
 | `crest` | transparent PNG, hand-written prompt | `normalize --width 480 --regions multi` |
 | `bar-vertical` | the keyed bar turned a quarter turn | `normalize --height 320` |
+| `enamel-ring` | transparent panel generated directly with ImageGen | `normalize --width 320` |
+
+The enamel panel has a mostly opaque center and a partly transparent inner
+band. Its manifest inspection checks for `alpha.interior`. To see the band
+and the 319×319 minimum, run
+`slicewright preview examples/real/enamel-ring.png --target-size 200x148 --cells target,diagnostics --out enamel-preview.png`.
 
 `bar-fill` is the fill for `bar`: 28 px is the track's 33 px height minus its
 top and bottom content padding (2 and 3 px).
@@ -36,7 +42,7 @@ detection change is intended, a failing check prints the new result as
 detection on the same image stretches only the span right of the crest and
 warns `insets.large`.
 
-Every sample except `crest` and `bubble-tail` was normalized with `--target phaser,css`, which writes its
+Every sample except `crest`, `enamel-ring`, and `bubble-tail` has its
 `.json` atlas and `.css` class. `*-min` files add `--keep 4`. For painted art, most axes report
 `rebuild.<axis>.lossy` and keep their full span; the pixel panel keeps 4 rows.
 

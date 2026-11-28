@@ -196,12 +196,15 @@ key.
 
 ## Interior alpha
 
-Some generators fake transparency and leave a blotchy, partly transparent hole
-in the middle of the element. When more than 5% of the pixels in the central
-half of the content have an alpha between 1 and 223, an `alpha.interior`
-warning reports the share. Generators often draw solid faces at an alpha of 240
-to 254, which is not counted. A fully transparent center, as a picture frame has,
-is not counted.
+Some generators leave a partly transparent patch in a solid face or a band
+around an opaque center. Inspect the central half of the content on each axis
+and, separately, the surrounding band inside the central 80%. Leave the outer
+10% on each edge out of the band. An `alpha.interior` warning identifies the
+center, band, or both when more than 5% of that area's pixels have alpha from
+1 through 223. It reports the partial and total pixel counts for the affected
+area, its bounding rectangle, and the excluded center rectangle for a band
+alone. Fully transparent frame openings and fills with alpha 224–255 do not
+contribute to the partial count.
 
 ## Tiling seams
 
@@ -425,6 +428,17 @@ scaled to fill the segment, as Phaser does; the renderer can round to the
 nearest count instead, to compare with CSS `round`. A size below the fixed segments is
 raised to them; a requested size must be a whole, non-negative number of pixels.
 
+`inspect` and `preview` accept an optional `--target-size WIDTHxHEIGHT` in
+unzoomed pixels. Each dimension must be a non-negative safe integer. Both
+reports include `targetSize` with `requested`, `rendered`, and `fits`. A fixed
+axis keeps its source length, and a flexible axis needs at least its fixed
+segments and one pixel overall. A mismatch produces a `size.target-mismatch`
+error. Inspect returns 1 for this finding; preview still writes the sheet
+and reports the mismatch. With a target size, the default sheet also includes
+a `target` cell at the rendered size before diagnostics. An explicit cell list
+can select or omit it. Asking for the target cell without a target size is a
+usage error. The usual zoom and sheet limits apply.
+
 ## Preview diagnostics
 
 A preview sheet given a report's findings adds a diagnostics cell at the
@@ -433,8 +447,9 @@ dimmed halfway toward gray (alpha at least 96 so empty areas show), with the
 first differing pair of columns or rows of a `stretch.<axis>.nonuniform`
 finding and the first and last line of the tiled span of a `tile.<axis>.seam`
 finding drawn in red, and the partly transparent pixels (alpha above 0 and
-below 224) inside the interior region of an `alpha.interior` finding, which
-the finding reports, in yellow, each marker drawn over the ones before it. Without such a finding the cell does not
+below 224) inside the affected area of an `alpha.interior` finding in yellow.
+For a band alone, the excluded center stays unmarked. Each marker is drawn
+over the ones before it. Without such a finding the cell does not
 exist, so asking for it is an error. The preview command passes its
 inspection findings and lists each marker's code, kind, and count.
 
@@ -619,6 +634,9 @@ class at all, no stylesheet is written. Packing refuses to write over an input
 atlas, its image, or the stylesheet beside it, comparing existing files by their
 real path, and refuses an image path that is also its own atlas or, with a
 stylesheet, its stylesheet, even when they differ only in letter case.
+A packed image path ending in `.json` (case insensitive) is refused before
+writing any file. The error points to a PNG path and explains that packing
+writes the companion JSON atlas automatically.
 
 ## Build manifest
 

@@ -1,10 +1,11 @@
 import { diagnosticMarkers, renderDiagnostics, type DiagnosticMarker } from './diagnostics.js';
 import type { Finding } from './inspect.js';
-import { createRaster, pixelOffset, type Raster, type Rect } from './raster.js';
+import { createRaster, pixelOffset, type Raster, type Rect, type Size } from './raster.js';
 import {
   flexibleSegments,
   layoutFromInsets,
   minimumLayoutSize,
+  renderedLayoutSize,
   type AxisLayout,
   type Segment,
   type SliceLayout,
@@ -24,6 +25,7 @@ export const previewCellLabels = [
   'wide',
   'tall',
   'double',
+  'target',
   'diagnostics',
 ] as const;
 export type PreviewCellLabel = (typeof previewCellLabels)[number];
@@ -40,6 +42,8 @@ export interface PreviewSheet {
 }
 
 export interface PreviewOptions {
+  /** Unzoomed display size for the optional target cell. */
+  readonly targetSize?: Size;
   /** Cells to show, in sheet order; every cell the layout allows when omitted. */
   readonly cells?: readonly PreviewCellLabel[];
   /** Whole-number nearest-neighbor scale for every cell, 1 to 8. */
@@ -93,7 +97,7 @@ export function renderSlices(
  * flexible keeps its source length.
  *
  * @evidence docs/spec.md#preview-sheet Keeps fixed segments unscaled, shares the rest among flexible segments, and tiles whole tiles with nearest sampling.
- * @evidenceReview docs/spec.md#preview-sheet #2b81f78 Reread the section after the missing-diagnostics-cell wording edit, checked this code against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Checked that actual dimensions drive axis mapping while fixed sections, tile counts, and nearest sampling keep their prior behavior.
  * @evidence docs/spec.md#slice-layouts Renders any number of fixed, stretched, and tiled segments per axis.
  * @evidenceReview docs/spec.md#slice-layouts #fc52f65 Checked this code against the section line by line and ran describesSliceLayouts green with pnpm test.
  */
@@ -104,21 +108,14 @@ export function renderLayout(
   height: number,
   tileCount: 'floor' | 'round' = 'floor',
 ): Raster {
-  for (const [name, value] of [
-    ['width', width],
-    ['height', height],
-  ] as const) {
-    if (!Number.isInteger(value) || value < 0) {
-      throw new RangeError(`The ${name} to render must be a whole number of pixels, got ${value}.`);
-    }
-  }
   if (layout.x.length !== source.width || layout.y.length !== source.height) {
     throw new RangeError(
       `The layout is ${layout.x.length}x${layout.y.length} but the image is ${source.width}x${source.height}.`,
     );
   }
-  const columns = axisMap(layout.x, width, tileCount);
-  const rows = axisMap(layout.y, height, tileCount);
+  const size = renderedLayoutSize(layout, { width, height });
+  const columns = axisMap(layout.x, size.width, tileCount);
+  const rows = axisMap(layout.y, size.height, tileCount);
   const out = createRaster(columns.length, rows.length);
   rows.forEach((sourceY, y) => {
     columns.forEach((sourceX, x) => {
@@ -137,7 +134,7 @@ export function renderLayout(
  * cell by a whole number with nearest sampling.
  *
  * @evidence docs/spec.md#preview-sheet Builds the guides, source, minimum, wide, tall, and doubled cells, lets the caller pick and zoom them, and wraps rows at the maximum width.
- * @evidenceReview docs/spec.md#preview-sheet #2b81f78 Reread the section after the missing-diagnostics-cell wording edit, checked this code against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Traced target cell sizing through selection, zoom, preflight and rendering, including a request smaller than the fixed segments.
  */
 export function renderPreviewSheet(
   source: Raster,
@@ -179,6 +176,10 @@ export function renderPreviewSheet(
     resizesX ? cap(source.width * 2) : source.width,
     resizesY ? cap(source.height * 2) : source.height,
   ]);
+  if (options.targetSize !== undefined) {
+    const size = renderedLayoutSize(layout, options.targetSize);
+    available.set('target', [size.width, size.height]);
+  }
 
   const markers = diagnosticMarkers(source, options.findings ?? []);
   if (markers.length > 0) {
@@ -188,11 +189,14 @@ export function renderPreviewSheet(
   const requested = options.cells ?? previewCellLabels.filter((label) => available.has(label));
   const unavailable = requested.filter((label) => !available.has(label));
   if (unavailable.length > 0) {
-    const reasons = unavailable.map((label) =>
-      label === 'diagnostics'
+    const reasons = unavailable.map((label) => {
+      if (label === 'target') {
+        return 'The target cell needs a target size (--target-size WIDTHxHEIGHT).';
+      }
+      return label === 'diagnostics'
         ? 'There is no diagnostics cell: no finding marks a place in this image.'
-        : `There is no ${label} cell: this layout's ${label === 'wide' ? 'width' : 'height'} does not resize.`,
-    );
+        : `There is no ${label} cell: this layout's ${label === 'wide' ? 'width' : 'height'} does not resize.`;
+    });
     throw new RangeError(
       `${reasons.join(' ')} Leave ${unavailable.length === 1 ? 'it' : 'them'} out of the cells.`,
     );
@@ -270,17 +274,13 @@ function zoomRaster(raster: Raster, zoom: number): Raster {
 }
 
 /** For each output line of one axis, the source line it samples. */
-function axisMap(axis: AxisLayout, requested: number, tileCount: 'floor' | 'round'): number[] {
+function axisMap(axis: AxisLayout, renderedLength: number, tileCount: 'floor' | 'round'): number[] {
   const flexible = flexibleSegments(axis);
-  const fixedLength = axis.segments
-    .filter((segment) => segment.kind === 'fixed')
-    .reduce((sum, segment) => sum + segment.end - segment.start, 0);
   if (flexible.length === 0) {
     return Array.from({ length: axis.length }, (_, index) => index);
   }
-  const outLength = Math.max(requested, fixedLength, 1);
-  const extra = outLength - fixedLength;
   const flexibleSource = flexible.reduce((sum, segment) => sum + segment.end - segment.start, 0);
+  const extra = renderedLength - (axis.length - flexibleSource);
   const map: number[] = [];
   let shared = 0;
   let given = 0;

@@ -1,6 +1,6 @@
 export { decodePng, encodePng } from './png.js';
 export { createRaster, cropRaster } from './raster.js';
-export type { Raster, Rect } from './raster.js';
+export type { Raster, Rect, Size } from './raster.js';
 
 export { defaultChromaOptions, detectChromaKey, removeChroma } from './chroma.js';
 export type { ChromaKey, ChromaOptions, ChromaResult } from './chroma.js';
@@ -28,6 +28,7 @@ export {
   layoutShape,
   minimumLayoutSize,
   readLayoutJson,
+  renderedLayoutSize,
 } from './layout.js';
 export type { AxisLayout, LayoutShape, Segment, SegmentKind, SliceLayout } from './layout.js';
 

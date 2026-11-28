@@ -13,6 +13,12 @@ export interface Rect {
   readonly height: number;
 }
 
+export type Size = Pick<Rect, 'width' | 'height'>;
+
+export function containsPixel(rect: Rect, x: number, y: number): boolean {
+  return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
+}
+
 export function createRaster(width: number, height: number): Raster {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new RangeError(`Raster size must be positive integers, got ${width}x${height}.`);

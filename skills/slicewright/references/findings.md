@@ -18,7 +18,8 @@
 | `target.fixed` | Nothing in the layout resizes; no files were written. | Use the image as a plain sprite. |
 | `noise.tolerance` | Generated art is noisy, so matching tolerance was raised per axis. | Informational. `--noise off` restores exact matching. |
 | `noise.high` | The interior is busy along both axes. | Stretching smears it; use a flatter fill or tile it. |
-| `alpha.interior` | The middle of the element is partly transparent (alpha below 224). | Fine when intended (glass, a shadow, a glow). If not, a generator faked alpha: regenerate on a chroma key and run `key`. |
+| `alpha.interior` | The center, the inner band around it, or both contain partly transparent pixels (alpha 1–223). | Check the yellow pixels in the diagnostics preview. For an opaque face, regenerate on a chroma key and run `key`. |
+| `size.target-mismatch` | The layout renders at a different size than `--target-size` requests. | Compare `targetSize.requested` and `targetSize.rendered`. Check fixed edges or normalize at the intended size. For a fixed-height button, use `normalize --height 48 --mode three` with the intended height. |
 | `alpha.chroma-spill` | The alpha edge is tinted by the key color. | Re-run `key` with a lower `--keep-below` (`--keep`), or despill elsewhere. |
 | `margin.transparent` | Transparent border pixels become part of the corners. | `normalize` crops them; otherwise crop unless the spacing is intended. |
 | `resize.thin-lines` | An outline drawn straight onto the fill is narrower than the downscale can keep, so it fades (area) or can drop out (nearest). | Ask for outlines at least the named thickness in the source, or normalize to a larger size. |

@@ -213,6 +213,11 @@ slicewright prompt --kind panel --style "hand-painted fantasy wood" --from repor
   },
 });
 
+const displaySizeArg = {
+  type: 'string',
+  description: 'Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout',
+} as const;
+
 const inspect = define({
   name: 'inspect',
   description: 'Detect or check slice insets and report what breaks when stretched',
@@ -221,6 +226,7 @@ slicewright inspect bar.png --mode three
 slicewright inspect panel.png --insets 12,12,10,10`,
   args: {
     input: image,
+    'target-size': displaySizeArg,
     watch: {
       type: 'boolean',
       description: 'Inspect again when the image or --layout file changes. Print one JSON line per run.',
@@ -228,9 +234,10 @@ slicewright inspect panel.png --insets 12,12,10,10`,
     ...sliceArgs,
   },
   run: async (ctx) => {
+    const target = parseTargetSize(ctx.values['target-size']);
     const once = (): WatchRun => {
       const raster = readPng(ctx.values.input);
-      const report = inspectRaster(raster, inspectOptions(ctx.values, raster));
+      const report = inspectRaster(raster, { ...inspectOptions(ctx.values, raster), ...target });
       return { status: report.ok ? 'ok' : 'failed', value: { image: ctx.values.input, ...report } };
     };
     if (ctx.values.watch !== true) {
@@ -328,6 +335,7 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
   args: {
     input: image,
     out: { type: 'string', required: true, description: 'Preview sheet PNG to write' },
+    'target-size': displaySizeArg,
     cells: {
       type: 'string',
       description: `Cells to show, comma-separated: ${previewCellLabels.join(',')}`,
@@ -350,12 +358,17 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
   },
   run: async (ctx) => {
     const options = previewOptions(ctx.values);
+    const target = parseTargetSize(ctx.values['target-size']);
+    if (options.cells?.includes('target') && target.targetSize === undefined) {
+      throw new UsageError('Use --target-size WIDTHxHEIGHT with --cells target.');
+    }
     const once = (): WatchRun => {
       const raster = readPng(ctx.values.input);
       const settings = inspectOptions(ctx.values, raster);
-      const report = inspectRaster(raster, settings);
+      const report = inspectRaster(raster, { ...settings, ...target });
       const sheet = renderPreviewSheet(raster, report.layout, {
         ...options,
+        ...target,
         findings: report.findings,
       });
       writeOutputFile(ctx.values.out, encodePng(sheet.raster));
@@ -710,7 +723,7 @@ const pack = define({
     out: {
       type: 'string',
       required: true,
-      description: 'Packed PNG to write; the atlas goes next to it',
+      description: 'Output image path such as ui.png; the companion JSON atlas is written automatically',
     },
     name: {
       type: 'string',
@@ -1194,6 +1207,21 @@ function sizeRequest(values: {
   };
 }
 
+function parseTargetSize(value: string | undefined): Pick<InspectOptions, 'targetSize'> {
+  if (value === undefined) {
+    return {};
+  }
+  const match = /^(\d+)x(\d+)$/i.exec(value);
+  const width = Number(match?.[1]);
+  const height = Number(match?.[2]);
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) {
+    throw new UsageError(
+      '--target-size takes WIDTHxHEIGHT in whole non-negative pixels, for example 160x48.',
+    );
+  }
+  return { targetSize: { width, height } };
+}
+
 function previewOptions(values: {
   readonly cells?: string | undefined;
   readonly zoom: number;
@@ -1244,13 +1272,25 @@ function summary(report: InspectReport): Pick<
   | 'insetsSource'
   | 'scale9Borders'
   | 'minSize'
+  | 'targetSize'
   | 'tile'
   | 'contentPadding'
   | 'findings'
 > {
   const { ok, mode, insets, insetsSource, scale9Borders, minSize, tile, contentPadding, findings } =
     report;
-  return { ok, mode, insets, insetsSource, scale9Borders, minSize, tile, contentPadding, findings };
+  return {
+    ok,
+    mode,
+    insets,
+    insetsSource,
+    scale9Borders,
+    minSize,
+    tile,
+    contentPadding,
+    findings,
+    ...(report.targetSize === undefined ? {} : { targetSize: report.targetSize }),
+  };
 }
 
 function readPng(path: string | undefined): Raster {
