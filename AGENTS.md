@@ -37,9 +37,9 @@ enforces in `pnpm check`:
   heavy image backend behind an optional adapter.
 - slicewright does not call image generation APIs. Prompt planning produces
   text; generation belongs to the agent's own tools.
-- The CLI uses gunshi. Commands print JSON to stdout only (the gunshi header
-  stays off) and keep exit codes: 0 ok, 1 error findings, 2 usage or input
-  failure.
+- The CLI uses gunshi with its header off. Reports print JSON to stdout and
+  `complete` prints a shell script. Keep exit codes 0 for success, 1 for error
+  findings, and 2 for usage or input failures.
 - Detection produces an engine-neutral `SliceLayout`; renderers and targets
   read only the layout. Engine specifics live in `src/targets/`, declared
   through capabilities. See `docs/extending.md` before adding a layout

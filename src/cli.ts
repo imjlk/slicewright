@@ -1280,7 +1280,7 @@ const version = (
 /** The program's own command, run without a subcommand. */
 export const main = define({
   name: 'slicewright',
-  description: 'Prompt, inspect, and preview nine-slice and three-slice UI art. Every command prints JSON.',
+  description: 'Prompt, inspect, and preview nine-slice and three-slice UI art.',
   examples: `# Key a generated image, normalize it with a Phaser atlas, then check it
 slicewright key generated.png --out keyed.png
 slicewright normalize keyed.png --width 480 --out ui/panel.png --target phaser
@@ -1461,7 +1461,7 @@ export const cliOptions = {
   name: 'slicewright',
   version,
   subCommands,
-  // stdout carries JSON only: no banner, no validation text; errors go to stderr.
+  // Keep stdout free of banners and send errors to stderr.
   renderHeader: null,
   renderValidationErrors: null,
   renderUsage: async (ctx: CommandContext) =>

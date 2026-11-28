@@ -889,7 +889,8 @@ example Claude Code, Codex, Cursor, or Gemini CLI), and a non-empty
 `true`) turns agent mode on and `SLICEWRIGHT_AGENT=0` (or `false`) turns it off
 whatever was detected; any other value leaves detection in charge. In agent mode
 the program's help is its version and description, a usage line, one line per
-command, and a note that stdout is JSON only with exit codes 0, 1, and 2. A
+command, and a note that reports use JSON and `complete` prints a shell script,
+with exit codes 0, 1, and 2. A
 command's help is its description, a usage line, one line per positional
 argument, one line per option with its value type or enum choices, whether it is
 required (by the parser or by the command itself, as for `prompt --kind`), its

@@ -26,7 +26,7 @@ export interface AgentMode {
  * leaves the detection (including `AI_AGENT=<name>`) in charge.
  *
  * @evidence docs/spec.md#agent-mode Decides agent mode from gunshi's detected profile, with SLICEWRIGHT_AGENT=1/true and 0/false overriding it either way.
- * @evidenceReview docs/spec.md#agent-mode #041b6fe Reread the section after the handler-required options, per-command exit codes, and complete edits, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked both environment overrides and the fallback to the detected profile against the revised agent-mode section.
  */
 export function agentMode(
   detected: DetectedAgent,
@@ -83,9 +83,14 @@ const exitMeanings: Readonly<Record<number, string>> = {
 /** The closing note: what stdout carries and the exit codes `commandName` can end with. */
 function outputNote(program: HelpProgram, commandName?: string): string {
   const stdout =
-    commandName === undefined ? undefined : program.stdout?.[commandName];
+    commandName === undefined
+      ? [
+          'Report commands print JSON to stdout',
+          ...Object.entries(program.stdout ?? {}).map(([name, format]) => `${name} prints ${format}`),
+        ].join('. ')
+      : `stdout is ${program.stdout?.[commandName] ?? 'JSON only'}`;
   const codes = (commandName === undefined ? undefined : program.exits?.[commandName]) ?? [0, 1, 2];
-  return `${stdout === undefined ? 'stdout is JSON only' : `stdout is ${stdout}`}; errors go to stderr. Exit ${codes
+  return `${stdout}; errors go to stderr. Exit ${codes
     .map((code) => `${String(code)} ${exitMeanings[code] ?? ''}`.trim())
     .join(', ')}.`;
 }
@@ -96,7 +101,7 @@ function outputNote(program: HelpProgram, commandName?: string): string {
  * command, then its examples. No color, banner, or `-h`/`-v` rows.
  *
  * @evidence docs/spec.md#agent-mode Renders the concise agent help from the definitions: a line per command, or usage, a line per argument and option with type, default, choices, and --[no-] form, then examples, all without ANSI codes.
- * @evidenceReview docs/spec.md#agent-mode #041b6fe Reread the section after the handler-required options, per-command exit codes, and complete edits, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked top-level output formats against the declared command overrides and the per-command footer against its own exit codes.
  */
 export function conciseHelp(program: HelpProgram, commandName?: string): string {
   const command =
@@ -157,7 +162,7 @@ export function conciseHelp(program: HelpProgram, commandName?: string): string 
  * `text` without ANSI escape codes, for output an agent reads.
  *
  * @evidence docs/spec.md#agent-mode Strips ANSI escape codes from help and stderr messages in agent mode.
- * @evidenceReview docs/spec.md#agent-mode #041b6fe Reread the section after the handler-required options, per-command exit codes, and complete edits, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked that both forms of concise help pass through ANSI stripping.
  */
 export function plain(text: string): string {
   return stripVTControlCharacters(text);
