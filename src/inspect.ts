@@ -19,12 +19,20 @@ import {
   layoutFromInsets,
   layoutShape,
   minimumLayoutSize,
+  renderedLayoutSize,
   type AxisLayout,
   type SliceLayout,
 } from './layout.js';
 import { multiRegionRemedy } from './multi-region.js';
 import { detectContentPadding, paddingProblem } from './padding.js';
-import { alphaAt, pixelOffset, type Raster, type Rect } from './raster.js';
+import {
+  alphaAt,
+  containsPixel,
+  pixelOffset,
+  type Raster,
+  type Rect,
+  type Size,
+} from './raster.js';
 import {
   insetsProblem,
   insetsToScale9Borders,
@@ -69,6 +77,8 @@ export interface InspectOptions extends MatchOptions {
    * multi-region rebuild; verified instead of detected.
    */
   readonly layout?: SliceLayout;
+  /** Display size to check against the resolved layout, in unzoomed pixels. */
+  readonly targetSize?: Size;
 }
 
 /** Matching settings per axis; noise is measured separately along each. */
@@ -93,6 +103,7 @@ export interface InspectReport {
   readonly contentPadding: SliceInsets | null;
   readonly contentPaddingSource: 'detected' | 'given';
   readonly minSize: { readonly width: number; readonly height: number };
+  readonly targetSize?: { readonly requested: Size; readonly rendered: Size; readonly fits: boolean };
   readonly contentBounds: Rect | null;
   /** Axes that tile, as given or detected from repeating edges. */
   readonly tile: TileAxes;
@@ -129,6 +140,9 @@ const spillReach = 2;
 /**
  * Detects or verifies a slice layout and reports what would break when the
  * image is stretched.
+ *
+ * @evidence docs/spec.md#preview-sheet Reports requested and rendered display dimensions and fails inspection when they differ.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Traced an optional target through layout resolution, the mismatch finding, and the report's error status.
  */
 export function inspectRaster(
   raster: Raster,
@@ -199,6 +213,21 @@ export function inspectRaster(
   const paddingRejected = findings.some((finding) => finding.code === 'padding.invalid');
   const finalLayout: SliceLayout =
     contentPadding === null || paddingRejected ? layout : { ...layout, content: contentPadding };
+  let targetSize: InspectReport['targetSize'];
+  if (options.targetSize !== undefined) {
+    const requested = options.targetSize;
+    const rendered = renderedLayoutSize(layout, requested);
+    const fits = rendered.width === requested.width && rendered.height === requested.height;
+    targetSize = { requested, rendered, fits };
+    if (!fits) {
+      findings.push({
+        code: 'size.target-mismatch',
+        severity: 'error',
+        message: `Requested ${requested.width}x${requested.height}, but the layout renders at ${rendered.width}x${rendered.height}. Check the fixed segments or normalize at the intended display size.`,
+        details: { requested, rendered },
+      });
+    }
+  }
 
   return {
     ok: !findings.some((finding) => finding.severity === 'error'),
@@ -213,6 +242,7 @@ export function inspectRaster(
     contentPadding,
     contentPaddingSource: givenContent === undefined ? 'detected' : 'given',
     minSize: minimumLayoutSize(layout),
+    ...(targetSize === undefined ? {} : { targetSize }),
     contentBounds: bounds ?? null,
     tile,
     matching,
@@ -869,40 +899,61 @@ export function chromaSpillFindings(raster: Raster): Finding[] {
 const interiorAlphaRatio = 0.05;
 
 /**
- * Warns when the central half of the content is partly transparent, which a
- * generator faking alpha leaves as blotchy holes.
+ * Checks the face and the surrounding inner band independently so an opaque
+ * center cannot hide a partly transparent ring.
  *
- * @evidence docs/spec.md#interior-alpha Counts partly transparent pixels in the central half of the content against the 5% threshold.
- * @evidenceReview docs/spec.md#interior-alpha #f158aa3 Checked this code against the section line by line and ran flagsInteriorAlphaHoles green with pnpm test.
+ * @evidence docs/spec.md#interior-alpha Counts partial pixels separately in the center and inner band and reports the affected area for preview.
+ * @evidenceReview docs/spec.md#interior-alpha #6a88cb1 Checked the disjoint center and band totals, strict threshold, alpha bounds, and reported exclusion.
  */
 export function interiorAlphaFindings(raster: Raster, bounds: Rect): Finding[] {
-  const x0 = bounds.x + Math.floor(bounds.width / 4);
-  const x1 = bounds.x + Math.ceil((bounds.width * 3) / 4);
-  const y0 = bounds.y + Math.floor(bounds.height / 4);
-  const y1 = bounds.y + Math.ceil((bounds.height * 3) / 4);
-  let partial = 0;
-  let total = 0;
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 1) {
+  const inset = (dx: number, dy: number): Rect => ({
+    x: bounds.x + dx,
+    y: bounds.y + dy,
+    width: bounds.width - 2 * dx,
+    height: bounds.height - 2 * dy,
+  });
+  const dx = Math.floor(bounds.width / 4);
+  const dy = Math.floor(bounds.height / 4);
+  const center = inset(dx, dy);
+  const interior = inset(
+    Math.min(dx, Math.ceil(bounds.width / 10)),
+    Math.min(dy, Math.ceil(bounds.height / 10)),
+  );
+  let centerPartial = 0;
+  let bandPartial = 0;
+  for (let y = interior.y; y < interior.y + interior.height; y += 1) {
+    for (let x = interior.x; x < interior.x + interior.width; x += 1) {
       const alpha = alphaAt(raster, x, y);
-      total += 1;
       if (alpha > 0 && alpha < opaqueAlpha) {
-        partial += 1;
+        if (containsPixel(center, x, y)) {
+          centerPartial += 1;
+        } else {
+          bandPartial += 1;
+        }
       }
     }
   }
-  if (total === 0 || partial / total <= interiorAlphaRatio) {
+  const centerTotal = center.width * center.height;
+  const bandTotal = interior.width * interior.height - centerTotal;
+  const warnCenter = centerPartial > centerTotal * interiorAlphaRatio;
+  const warnBand = bandPartial > bandTotal * interiorAlphaRatio;
+  if (!warnCenter && !warnBand) {
     return [];
   }
+  const partial = (warnCenter ? centerPartial : 0) + (warnBand ? bandPartial : 0);
+  const total = (warnCenter ? centerTotal : 0) + (warnBand ? bandTotal : 0);
+  const area = warnCenter ? (warnBand ? 'interior' : 'center') : 'band';
   return [
     {
       code: 'alpha.interior',
       severity: 'warning',
-      message: `${Math.round((partial / total) * 100)}% of the interior is partly transparent. A deliberate glass fill is fine, but generators that fake alpha leave holes like this; check the preview, or regenerate on a chroma key and run slicewright key.`,
+      message: `${Math.round((partial / total) * 100)}% of the ${area === 'band' ? 'inner band around the center' : area} is partly transparent. Check the highlighted pixels in the preview. For an opaque fill, regenerate on a chroma key and run slicewright key.`,
       details: {
+        area,
         partial,
         total,
-        region: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+        region: warnBand ? interior : center,
+        ...(warnCenter ? {} : { exclude: center }),
       },
     },
   ];

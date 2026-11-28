@@ -135,6 +135,19 @@ export function buildsManifests(): void {
       BuildManifestError,
     );
 
+    // Both parsed manifests and direct builds reject the final image path
+    // before name collisions or piece writes, including a trailing slash or dot.
+    for (const [out, name] of [
+      ['json-output/all.JsOn', 'all'],
+      ['json-output/all.json/', 'bundle'],
+      ['json-output/all.json/.', 'bundle'],
+    ] as const) {
+      const pieces = [{ input: 'bar.png' }];
+      throws(() => readBuildManifest({ out, pieces }), /all\.png.*companion JSON/);
+      throws(() => runBuild({ out, name, pieces }, dir, dir), /all\.png.*companion JSON/);
+    }
+    ok(!existsSync(join(dir, 'json-output')));
+
     // Without stylesheets, an image named like one is not a clash.
     const plain = runBuild(
       readBuildManifest({

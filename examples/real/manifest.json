@@ -128,6 +128,12 @@
   ],
   "inspections": [
     {
+      "label": "enamel panel (inner alpha band)",
+      "image": "enamel-ring.png",
+      "regions": "single",
+      "expected": "enamel-ring.layout.json"
+    },
+    {
       "label": "crest (multi-region)",
       "image": "crest.png",
       "regions": "multi",

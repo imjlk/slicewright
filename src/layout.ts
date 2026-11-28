@@ -3,6 +3,7 @@ import typia from 'typia';
 import { friendlyShapeIssues } from './friendly-errors.js';
 
 import type { TileAxes } from './inspect.js';
+import type { Size } from './raster.js';
 import type { SliceInsets } from './slices.js';
 
 /** How one run of source lines behaves when its axis is resized. */
@@ -168,6 +169,24 @@ export function minimumLayoutSize(layout: SliceLayout): { width: number; height:
       .filter((segment) => segment.kind === 'fixed')
       .reduce((sum, segment) => sum + segment.end - segment.start, 0);
   return { width: fixed(layout.x), height: fixed(layout.y) };
+}
+
+/**
+ * Resolves a requested display size without allocating a raster.
+ *
+ * @evidence docs/spec.md#preview-sheet Computes the actual size from the fixed segments and fully fixed axes before a preview allocates pixels.
+ * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Compared the resolved sizes for fixed, flexible and zero-minimum axes with the axis-mapping rules.
+ */
+export function renderedLayoutSize(layout: SliceLayout, requested: Size): Size {
+  const minimum = minimumLayoutSize(layout);
+  const dimension = (name: keyof Size, axis: AxisLayout): number => {
+    const value = requested[name];
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new RangeError(`The ${name} to render must be a whole number of pixels, got ${value}.`);
+    }
+    return minimum[name] === axis.length ? axis.length : Math.max(value, minimum[name], 1);
+  };
+  return { width: dimension('width', layout.x), height: dimension('height', layout.y) };
 }
 
 /** True when `axis` tiles anywhere. */

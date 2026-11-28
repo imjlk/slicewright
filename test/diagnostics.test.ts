@@ -9,7 +9,7 @@ import { renderPreviewSheet } from '../src/render.js';
 
 /**
  * @evidence docs/spec.md#preview-diagnostics Marks nonuniform pairs, seam ends, and interior alpha pixels, and adds the cell only when something is marked.
- * @evidenceReview docs/spec.md#preview-diagnostics #bb4d822 Checked the assertions against the section and ran this test green with pnpm test.
+ * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Compared the yellow pixel assertion, the excluded center pixel, and the legacy region-only finding against the updated contract.
  */
 export function drawsDiagnostics(): void {
   const source = createRaster(12, 10);
@@ -67,6 +67,27 @@ export function drawsDiagnostics(): void {
   strictEqual(sheet.markers.length, 3);
   ok(!renderPreviewSheet(source, layout).cells.some((cell) => cell.label === 'diagnostics'));
   throws(() => renderPreviewSheet(source, layout, { cells: ['diagnostics'] }), /no finding marks/);
+
+  // A saved finding with only a region still works above. A band finding
+  // explicitly excludes partial pixels in the otherwise healthy center.
+  source.data[pixelOffset(source, 3, 2) + 3] = 1;
+  source.data[pixelOffset(source, 7, 5) + 3] = 223;
+  source.data[pixelOffset(source, 8, 5) + 3] = 223;
+  const band = diagnosticMarkers(source, [
+    {
+      code: 'alpha.interior',
+      severity: 'warning',
+      message: '',
+      details: {
+        region: { x: 2, y: 1, width: 8, height: 8 },
+        exclude: { x: 4, y: 3, width: 4, height: 4 },
+      },
+    },
+  ]);
+  deepStrictEqual(band[0]?.rects, [
+    { x: 3, y: 2, width: 1, height: 1 },
+    { x: 8, y: 5, width: 1, height: 1 },
+  ]);
 }
 
 void test('preview diagnostics', drawsDiagnostics);

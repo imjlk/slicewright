@@ -31,6 +31,7 @@ export function packageRootExports(): readonly string[] {
     'layoutShape',
     'minimumLayoutSize',
     'readLayoutJson',
+    'renderedLayoutSize',
     'defaultInspectOptions',
     'detectLayout',
     'inspectRaster',

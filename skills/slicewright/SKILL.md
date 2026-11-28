@@ -118,6 +118,7 @@ for the version npx runs even where this skill lags behind.
    sheet.png`, then open `sheet.png`. Cells, in order: flexible segments
    tinted magenta with the content box outlined in cyan, source, minimum size,
    wide (when the width resizes), tall (when the height resizes), doubled,
+   target size when requested,
    and, when a finding marks a place, a diagnostics cell: the art dimmed, with
    the first mismatching columns or rows and tile seams in red and partly
    transparent interior pixels in yellow (listed as `diagnostics` in the JSON).
@@ -125,10 +126,12 @@ for the version npx runs even where this skill lags behind.
    Corners must look identical in every cell and edges must not smear.
    Cells wrap into rows at `--max-width` (2048 px). An image viewer shrinks a
    large sheet until seams vanish, so look closer with `--cells guides,wide`
-   (any of `guides,source,min,wide,tall,double,diagnostics`; asking for
+   (any of `guides,source,min,wide,tall,double,target,diagnostics`; asking for
    `diagnostics` when no finding marks a place is an error) and add `--zoom 3` or more
    for small art such as bars and buttons; the printed `cells` give each
-   cell's rectangle for cropping.
+   cell's rectangle for cropping. Pass `--target-size 160x48` to `inspect` or
+   `preview` to compare the requested display size with the rendered size.
+   With `--cells target`, the preview shows that size on its own.
    Then test real titles, body text, and buttons at the smallest and largest
    intended sizes; an art-only preview and `minSize` do not prove content fits.
    For a layered component, keep its body size, attachment placement, total

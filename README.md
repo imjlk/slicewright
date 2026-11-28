@@ -16,13 +16,15 @@ inspection finds or checks the exact slice insets afterwards.
   rebuild a smaller texture, and writes a one-frame atlas.
 - `inspect` detects the stretch spans, or checks insets you give, and reports
   smearing, repeating edges, seams, noise, alpha holes, margins, and spill. It
-  also finds the content padding: where text fits inside the frame.
+  also finds the content padding: where text fits inside the frame. Use
+  `--target-size 160x48` to check the requested and rendered sizes.
 - `compare` checks that states of one element (normal, hover, pressed) share a
   size, slice mode, insets, and content padding, or with `--kind set` (also
   `--as set`) that the
   pieces of a matching set share an outline weight.
 - `preview` renders the art at several stretched sizes on one PNG; pick
-  cells with `--cells` and enlarge small art with `--zoom`.
+  cells with `--cells` and enlarge small art with `--zoom`. Use
+  `--target-size 160x48 --cells target,source` to compare a display size with the source.
 - `export` writes engine files for Phaser and CSS `border-image`, and
   experimental values for Unity, Defold, and Godot 4; `targets` lists what each
   can represent and whether it is verified.

@@ -14,7 +14,7 @@ import typia, { type tags } from 'typia';
 import { defaultInspectOptions, type Finding, type InspectOptions } from './inspect.js';
 import { compareSet } from './compare.js';
 import { normalizeRaster, type NormalizeResult, type NormalizeStep } from './normalize.js';
-import { buildPack, type PackFilesResult } from './pack-files.js';
+import { buildPack, packedImagePathProblem, type PackFilesResult } from './pack-files.js';
 import { defaultPackOptions } from './pack.js';
 import { decodePng, encodePng } from './png.js';
 import type { Raster } from './raster.js';
@@ -172,6 +172,7 @@ export function readBuildManifest(json: unknown): BuildManifest {
       throw new BuildManifestError(`The path ${JSON.stringify(path)} contains a NUL character.`);
     }
   }
+  checkPackedImagePath(manifest.out);
   const names = manifest.pieces.map(pieceName);
   for (const name of [...names, manifest.name ?? stem(manifest.out)]) {
     if (!plainName(name)) {
@@ -296,6 +297,7 @@ export function runBuild(
     }
   });
   const out = resolve(baseDir, manifest.out);
+  checkPackedImagePath(out);
   const piecesDir = resolve(baseDir, manifest.piecesDir ?? join(dirname(manifest.out), 'pieces'));
   const packName = manifest.name ?? stem(manifest.out);
   const files: string[] = [];
@@ -739,6 +741,13 @@ function isDirectory(path: string): boolean {
 
 function pieceName(piece: BuildPiece): string {
   return piece.name ?? stem(piece.input);
+}
+
+function checkPackedImagePath(path: string): void {
+  const problem = packedImagePathProblem(path);
+  if (problem !== undefined) {
+    throw new BuildManifestError(problem);
+  }
 }
 
 function stem(path: string): string {

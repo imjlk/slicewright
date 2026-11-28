@@ -139,9 +139,9 @@ export async function watchesLayout(command: 'inspect' | 'preview'): Promise<voi
   const edited = layoutFromInsets({ ...insets, left: 8 }, raster.width, raster.height);
   writeFileSync(image, encodePng(raster));
 
-  const args = [command, image, '--watch', '--layout', layout];
+  const args = [command, image, '--watch', '--layout', layout, '--target-size', '12x30'];
   if (command === 'preview') {
-    args.push('--out', sheet, '--cells', 'guides');
+    args.push('--out', sheet, '--cells', 'guides,target');
   }
   const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
   const child = spawn(process.execPath, [cli, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -151,7 +151,11 @@ export async function watchesLayout(command: 'inspect' | 'preview'): Promise<voi
   output.on('line', (line) => {
     lastLine = line;
   });
-  const report = () => JSON.parse(lastLine) as { error?: string; insets?: { left: number } };
+  const report = () => JSON.parse(lastLine) as {
+    error?: string;
+    insets?: { left: number };
+    targetSize?: { rendered: { width: number }; fits: boolean };
+  };
   try {
     await until(
       () => report().error?.includes(`--layout ${layout} does not exist`) === true,
@@ -160,12 +164,15 @@ export async function watchesLayout(command: 'inspect' | 'preview'): Promise<voi
     mkdirSync(layoutDir);
     writeFileSync(layout, JSON.stringify(initial));
     await until(() => report().insets?.left === 6);
+    strictEqual(report().targetSize?.fits, true);
     const firstSheet = command === 'preview' ? readFileSync(sheet) : undefined;
 
     // Editors may save by replacing the file. A saved report is also a valid layout input.
     writeFileSync(`${layout}.tmp`, JSON.stringify({ layout: edited }));
     renameSync(`${layout}.tmp`, layout);
     await until(() => report().insets?.left === 8);
+    strictEqual(report().targetSize?.fits, false);
+    strictEqual(report().targetSize?.rendered.width, 14);
     if (firstSheet !== undefined) {
       ok(!firstSheet.equals(readFileSync(sheet)), 'The preview PNG must show the edited guides.');
     }

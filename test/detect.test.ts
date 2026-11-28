@@ -380,7 +380,7 @@ export function tilesRepeatingEdges(): void {
 
 /**
  * @evidence docs/spec.md#interior-alpha Flags a partly transparent hole in the fill and ignores an empty frame center.
- * @evidenceReview docs/spec.md#interior-alpha #f158aa3 Checked the assertions against the section and ran this test green with pnpm test.
+ * @evidenceReview docs/spec.md#interior-alpha #6a88cb1 Checked offset bounds, exactly five percent, a single extra partial pixel, both areas together, and clear frame openings.
  */
 export function flagsInteriorAlphaHoles(): void {
   const holed = panel(60, 40);
@@ -402,6 +402,32 @@ export function flagsInteriorAlphaHoles(): void {
   ok(codes(inspectRaster(translucent)).includes('alpha.interior'));
   fillRect(translucent, 6, 6, 48, 28, [90, 60, 40, 224]);
   strictEqual(codes(inspectRaster(translucent)).includes('alpha.interior'), false);
+
+  // Offset the content inside the PNG. An antialiased silhouette outside the
+  // interior and a lone partial pixel in the center must not set off the band.
+  const ring = createRaster(110, 108);
+  fillRect(ring, 5, 4, 100, 100, [90, 60, 40, 120]);
+  fillRect(ring, 15, 14, 80, 80, [90, 60, 40, 255]);
+  setPixel(ring, 55, 54, [90, 60, 40, 120]);
+  fillRect(ring, 15, 14, 65, 3, [90, 60, 40, 80]); // exactly 5% of the band
+  strictEqual(codes(inspectRaster(ring)).includes('alpha.interior'), false);
+  setPixel(ring, 80, 14, [90, 60, 40, 1]);
+  deepStrictEqual(inspectRaster(ring).findings.find((f) => f.code === 'alpha.interior')?.details, {
+    area: 'band',
+    partial: 196,
+    total: 3900,
+    region: { x: 15, y: 14, width: 80, height: 80 },
+    exclude: { x: 30, y: 29, width: 50, height: 50 },
+  });
+  fillRect(ring, 30, 29, 50, 50, [90, 60, 40, 223]);
+  const both = inspectRaster(ring).findings.filter((f) => f.code === 'alpha.interior');
+  strictEqual(both.length, 1);
+  deepStrictEqual(both[0]?.details, {
+    area: 'interior',
+    partial: 2696,
+    total: 6400,
+    region: { x: 15, y: 14, width: 80, height: 80 },
+  });
 }
 
 void test('slice insets need a stretch span', rejectsInsetsWithoutAStretchSpan);
