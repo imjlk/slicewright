@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
+import { crc32 } from 'node:zlib';
 
 import { encode } from 'fast-png';
 
@@ -17,9 +18,19 @@ function pixel(raster: ReturnType<typeof createRaster>, x: number, y: number): n
   return Array.from(raster.data.subarray(offset, offset + 4));
 }
 
+function withTransparentColor(png: Uint8Array, samples: number[]): Uint8Array {
+  const chunk = Buffer.alloc(12 + samples.length * 2);
+  chunk.writeUInt32BE(samples.length * 2);
+  chunk.write('tRNS', 4);
+  samples.forEach((sample, index) => chunk.writeUInt16BE(sample, 8 + 2 * index));
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  // The signature and the complete IHDR chunk occupy the first 33 bytes.
+  return Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)]);
+}
+
 /**
- * @evidence docs/spec.md#png-input Round-trips RGBA8, keeps the high byte of 16-bit RGB, and refuses non-PNG bytes.
- * @evidenceReview docs/spec.md#png-input #4d0f875 Checked the assertions against the section and ran this test green with pnpm test.
+ * @evidence docs/spec.md#png-input Checks original-depth color keys, palette and explicit alpha, and conversion to straight RGBA8.
+ * @evidenceReview docs/spec.md#png-input #633e66e Checked keyed neighbors with the same high byte, one- and two-pixel RGB inputs, suggested palettes, and indexed alpha against the revised section.
  */
 export function convertsPngLayoutsToRgba(): void {
   const source = panel(20, 16, 2);
@@ -42,6 +53,63 @@ export function convertsPngLayoutsToRgba(): void {
     data: new Uint8Array([10, 20, 30, 40]),
   });
   deepStrictEqual(pixel(decodePng(gray), 1, 0), [30, 30, 30, 40]);
+
+  for (const depth of [8, 16] as const) {
+    const samples = depth === 8 ? Uint8Array : Uint16Array;
+    const key = depth === 8 ? 0x34 : 0x1234;
+    const key8 = depth === 8 ? 0x34 : 0x12;
+    const neighbor8 = depth === 8 ? 0x35 : 0x12;
+    const grayscale = encode({
+      width: 2,
+      height: 1,
+      depth,
+      channels: 1,
+      data: samples.of(key, key + 1),
+    });
+    const keyedGray = decodePng(withTransparentColor(grayscale, [key]));
+    deepStrictEqual(pixel(keyedGray, 0, 0), [key8, key8, key8, 0]);
+    deepStrictEqual(pixel(keyedGray, 1, 0), [neighbor8, neighbor8, neighbor8, 255]);
+
+    const data = samples.of(key, 0, key, key, 0, key + 1, key, 1, key, key + 1, 0, key);
+    for (const width of [1, 2, 4]) {
+      const rgb = encode({
+        width,
+        height: 1,
+        depth,
+        channels: 3,
+        data: data.subarray(0, width * 3),
+      });
+      const keyedRgb = decodePng(withTransparentColor(rgb, [key, 0, key]));
+      deepStrictEqual(pixel(keyedRgb, 0, 0), [key8, 0, key8, 0]);
+      for (let x = 1; x < width; x += 1) {
+        strictEqual(pixel(keyedRgb, x, 0)[3], 255);
+      }
+    }
+  }
+
+  for (const channels of [3, 4]) {
+    const color = [90, 70, 50, 120];
+    const suggested = encode({
+      width: 1,
+      height: 1,
+      channels,
+      data: Uint8Array.from(color.slice(0, channels)),
+      palette: [[1, 2, 3]],
+    });
+    deepStrictEqual(pixel(decodePng(suggested), 0, 0), [90, 70, 50, channels === 4 ? 120 : 255]);
+  }
+  const indexed = encode({
+    width: 2,
+    height: 1,
+    channels: 1,
+    depth: 1,
+    data: Uint8Array.of(0b01000000),
+    palette: [
+      [1, 2, 3, 64],
+      [4, 5, 6, 255],
+    ],
+  });
+  deepStrictEqual([...decodePng(indexed).data], [1, 2, 3, 64, 4, 5, 6, 255]);
 
   throws(() => decodePng(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])), /Not a PNG/);
 }

@@ -29,10 +29,13 @@ watching are absent too. Browser capture and Playwright matchers stay on
 ## PNG input
 
 slicewright reads PNG files and works on straight-alpha RGBA, 8 bits per channel.
-Truecolor, grayscale, and indexed PNGs at 8 or 16 bits are converted on load;
-16-bit channels keep their high byte. Indexed PNGs at 1, 2, 4, or 8 bits expand
-through their palette. Grayscale below 8 bits and animated PNGs are refused with
-an error that names the reason.
+Truecolor and grayscale PNGs at 8 or 16 bits keep their color samples and any
+alpha channel. When a `tRNS` chunk names a transparent color, only pixels
+matching every sample at the original depth become transparent. Conversion to
+8 bits then keeps the high byte of each 16-bit sample. A suggested palette in
+a truecolor image has no effect on its pixels. Indexed PNGs at 1, 2, 4, or 8
+bits expand through their palette, including its alpha values. Grayscale below
+8 bits and animated PNGs are refused with an error that names the reason.
 
 ## Slice insets
 
