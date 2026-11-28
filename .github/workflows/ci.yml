@@ -16,13 +16,11 @@ concurrency:
 
 jobs:
   verify:
-    name: ${{ matrix.suite == 'browser' && matrix.target.name || format('Playwright ({0}, Node {1})', matrix.target.os, matrix.target.node) }}
+    name: ${{ matrix.suite == 'core' && matrix.target.name || format('Browser consumers ({0}, Node {1})', matrix.target.os, matrix.target.node) }}
     strategy:
       fail-fast: false
       matrix:
-        # Isolate the two packed consumers so browser startup cannot compete
-        # with the Playwright matcher's deadline probes on the same runner.
-        suite: [browser, playwright]
+        suite: [core, consumers]
         target:
           - name: check (Linux, Node 24)
             os: ubuntu-latest
@@ -61,31 +59,38 @@ jobs:
 
       # Type check, @ttsc/lint, format, and the @ttsc/evidence spec graph in one pass.
       - run: pnpm check
-        if: matrix.suite == 'browser'
+        if: matrix.suite == 'core'
       - run: pnpm test
-        if: matrix.suite == 'browser'
+        if: matrix.suite == 'core'
+      # These manifests use the runner's Chrome and the source checkout.
+      - run: pnpm engine:check
+        if: matrix.suite == 'core'
+      - run: pnpm engine:check --manifest examples/content-preview/manifest.json
+        if: matrix.suite == 'core'
+
       - run: pnpm build
+        if: matrix.suite == 'consumers'
       - name: Install Playwright browser engines with Linux dependencies
-        if: runner.os == 'Linux'
+        if: matrix.suite == 'consumers' && runner.os == 'Linux'
         run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Install Playwright browser engines
-        if: runner.os != 'Linux'
+        if: matrix.suite == 'consumers' && runner.os != 'Linux'
         run: pnpm exec playwright install chromium firefox webkit
-      - run: pnpm ${{ matrix.suite }}:check
+      # Keep the native browser run before the strict matcher snapshots.
+      # Cold Windows Firefox can change glyph rasterization between captures.
+      - run: pnpm browser:check
+        if: matrix.suite == 'consumers'
+      - run: pnpm playwright:check
+        if: matrix.suite == 'consumers'
       - name: Upload browser verification artifacts
-        if: always()
+        if: always() && matrix.suite == 'consumers'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.suite }}-verification-${{ runner.os }}-node${{ matrix.target.node }}
-          path: .slicewright/${{ matrix.suite }}-e2e/
+          name: browser-verification-${{ runner.os }}-node${{ matrix.target.node }}
+          path: |
+            .slicewright/browser-e2e/
+            .slicewright/playwright-e2e/
           if-no-files-found: ignore
-      # Renders examples/real as Phaser 4 NineSlices and CSS border-images in
-      # the runner's Chrome and compares them with slicewright's renderer.
-      - run: pnpm engine:check
-        if: matrix.suite == 'browser'
-      # A separate sheet keeps the WebGL canvas below common 8192px limits.
-      - run: pnpm engine:check --manifest examples/content-preview/manifest.json
-        if: matrix.suite == 'browser'
 
   check:
     needs: verify
