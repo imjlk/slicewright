@@ -28,8 +28,8 @@ Every `slicewright <command>` in this skill and its references means
 project's installed copy, at whatever version the project pins, and downloads
 the latest release only when the project has none. From a clone of the
 repository, run `pnpm install && pnpm build` once there, then use
-`node <clone>/dist/cli.js <command>` instead. Every command prints JSON on
-stdout; `inspect`, `compare`, `frame`, `atlas`, `normalize`, `export`,
+`node <clone>/dist/cli.js <command>` instead. Report commands print JSON on
+stdout. `complete` prints a shell script. `inspect`, `compare`, `frame`, `atlas`, `normalize`, `export`,
 `pack`, and `build` exit 1 when a finding is an error (for `export`, a layout
 the target cannot represent), `browser-report` exits 1 for a failing report,
 and every command exits 2 on bad input. `prompt`, `preview`, `key`, `resize`,

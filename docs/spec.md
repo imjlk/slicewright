@@ -29,10 +29,13 @@ watching are absent too. Browser capture and Playwright matchers stay on
 ## PNG input
 
 slicewright reads PNG files and works on straight-alpha RGBA, 8 bits per channel.
-Truecolor, grayscale, and indexed PNGs at 8 or 16 bits are converted on load;
-16-bit channels keep their high byte. Indexed PNGs at 1, 2, 4, or 8 bits expand
-through their palette. Grayscale below 8 bits and animated PNGs are refused with
-an error that names the reason.
+Truecolor and grayscale PNGs at 8 or 16 bits keep their color samples and any
+alpha channel. When a `tRNS` chunk names a transparent color, only pixels
+matching every sample at the original depth become transparent. Conversion to
+8 bits then keeps the high byte of each 16-bit sample. A suggested palette in
+a truecolor image has no effect on its pixels. Indexed PNGs at 1, 2, 4, or 8
+bits expand through their palette, including its alpha values. Grayscale below
+8 bits and animated PNGs are refused with an error that names the reason.
 
 ## Slice insets
 
@@ -671,10 +674,12 @@ watched anew.
 
 Build, inspect, and preview can watch their inputs: they run once, then again
 whenever a file the run read changes, printing one JSON line per run, until
-interrupted. A run names its inputs before reading them (a build its manifest
-and every piece's input, inspect and preview the image), so a change during
-the run starts another; one that fails before naming them keeps watching the
-files of the run before, or the command's own input at first. A run that
+interrupted. A build watches its manifest and every piece's input. Inspect and
+preview watch the image and, when supplied, the `--layout` JSON file. Editing
+either file reruns the command and preview rewrites its sheet. Each run names
+its inputs before reading them, so a change during the run starts another.
+A run that fails before naming its inputs keeps watching the files of the
+previous run, or the command's initial inputs on the first run. A run that
 throws prints the command's input with `ok: false` and the error, and the
 watch goes on. Inputs are watched as for builds (see Build manifest): through
 their directories, missing directories through the nearest existing ancestor,
@@ -886,7 +891,8 @@ example Claude Code, Codex, Cursor, or Gemini CLI), and a non-empty
 `true`) turns agent mode on and `SLICEWRIGHT_AGENT=0` (or `false`) turns it off
 whatever was detected; any other value leaves detection in charge. In agent mode
 the program's help is its version and description, a usage line, one line per
-command, and a note that stdout is JSON only with exit codes 0, 1, and 2. A
+command, and a note that reports use JSON and `complete` prints a shell script,
+with exit codes 0, 1, and 2. A
 command's help is its description, a usage line, one line per positional
 argument, one line per option with its value type or enum choices, whether it is
 required (by the parser or by the command itself, as for `prompt --kind`), its

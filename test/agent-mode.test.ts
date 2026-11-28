@@ -53,7 +53,7 @@ function detectedWith(env: Record<string, string>): { isAgent: boolean; name?: s
 
 /**
  * @evidence docs/spec.md#agent-mode Checks detection and both overrides (AI_AGENT through gunshi, SLICEWRIGHT_AGENT on and off), and that agent help lists every command, every argument and option with choices, defaults, and --[no-] form, the examples, no help/version rows, and no ANSI codes, and is shorter than gunshi's help.
- * @evidenceReview docs/spec.md#agent-mode #041b6fe Reread the section after the handler-required options, per-command exit codes, and complete edits, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked the program-level format note using the CLI's own command definitions and the script output and exit codes for complete.
  */
 export async function agentModeHelp(): Promise<void> {
   // Detection and overrides.
@@ -83,7 +83,7 @@ export async function agentModeHelp(): Promise<void> {
     const line = top.split('\n').find((row) => row.trimStart().startsWith(`${name} `));
     ok(line?.endsWith(` ${command.description}`), name);
   }
-  ok(top.includes('stdout is JSON only'));
+  ok(top.includes('Report commands print JSON to stdout'));
   strictEqual(conciseHelp(program, 'no-such-command'), top);
 
   // Command help: every argument and option, no help/version rows.
@@ -112,7 +112,11 @@ export async function agentModeHelp(): Promise<void> {
   ok(conciseHelp(program, 'key').includes('--key <auto|green|magenta>'));
 
   // The CLI's own program: complete is listed, handler-required flags and per-command exit codes.
-  ok(/^ {2}complete {2,}Print a shell completion script/mu.test(conciseHelp(helpProgram)));
+  const cliHelp = conciseHelp(helpProgram);
+  ok(/^ {2}complete {2,}Print a shell completion script/mu.test(cliHelp));
+  ok(
+    cliHelp.includes('Report commands print JSON to stdout. complete prints the completion script'),
+  );
   const complete = conciseHelp(helpProgram, 'complete');
   ok(complete.startsWith('slicewright complete: '), complete);
   ok(complete.includes('Usage: slicewright complete <shell>'), complete);

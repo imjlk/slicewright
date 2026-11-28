@@ -1,5 +1,8 @@
 import { ok, strictEqual } from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs, {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
@@ -11,9 +14,14 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { mock, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
+import { layoutFromInsets } from '../src/layout.js';
+import { encodePng } from '../src/png.js';
 import { watchRuns } from '../src/watch.js';
+import { panel } from './fixtures.js';
 
 async function until(check: () => boolean, timeout = 5000): Promise<void> {
   const start = Date.now();
@@ -27,7 +35,7 @@ async function until(check: () => boolean, timeout = 5000): Promise<void> {
 
 /**
  * @evidence docs/spec.md#watching Runs again on a change, keeps watching after a throw, prints the label with the error, and ends with the last run's status.
- * @evidenceReview docs/spec.md#watching #cced350 Read the updated contract and existing actual-watch change/error/last-status assertions; kept the five-second failure deadline unchanged.
+ * @evidenceReview docs/spec.md#watching #cf9d716 Checked the single-input assertions for file changes, continued watching after an error, and the last run's exit status.
  */
 export async function watchesInputs(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-watch-'));
@@ -116,8 +124,70 @@ void test('watching', watchesInputs);
 void test('watch aborted from a run', abortsFromRun);
 
 /**
+ * @evidence docs/spec.md#watching Exercises both CLI commands while only the layout is created, replaced, broken, and repaired, and checks the rendered preview changes.
+ * @evidenceReview docs/spec.md#watching #cf9d716 Checked that the CLI cases edit a separate layout directory, assert the reported insets, and compare the preview PNG before and after an atomic save.
+ */
+export async function watchesLayout(command: 'inspect' | 'preview'): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), `slicewright-${command}-watch-`));
+  const image = join(dir, 'panel.png');
+  const layoutDir = join(dir, 'layouts');
+  const layout = join(layoutDir, 'panel.json');
+  const sheet = join(dir, 'sheet.png');
+  const raster = panel(40, 30);
+  const insets = { left: 6, right: 6, top: 6, bottom: 6 };
+  const initial = layoutFromInsets(insets, raster.width, raster.height);
+  const edited = layoutFromInsets({ ...insets, left: 8 }, raster.width, raster.height);
+  writeFileSync(image, encodePng(raster));
+
+  const args = [command, image, '--watch', '--layout', layout];
+  if (command === 'preview') {
+    args.push('--out', sheet, '--cells', 'guides');
+  }
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const child = spawn(process.execPath, [cli, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const closed = once(child, 'close');
+  const output = createInterface({ input: child.stdout });
+  let lastLine = '{}';
+  output.on('line', (line) => {
+    lastLine = line;
+  });
+  const report = () => JSON.parse(lastLine) as { error?: string; insets?: { left: number } };
+  try {
+    await until(
+      () => report().error?.includes(`--layout ${layout} does not exist`) === true,
+      20_000,
+    );
+    mkdirSync(layoutDir);
+    writeFileSync(layout, JSON.stringify(initial));
+    await until(() => report().insets?.left === 6);
+    const firstSheet = command === 'preview' ? readFileSync(sheet) : undefined;
+
+    // Editors may save by replacing the file. A saved report is also a valid layout input.
+    writeFileSync(`${layout}.tmp`, JSON.stringify({ layout: edited }));
+    renameSync(`${layout}.tmp`, layout);
+    await until(() => report().insets?.left === 8);
+    if (firstSheet !== undefined) {
+      ok(!firstSheet.equals(readFileSync(sheet)), 'The preview PNG must show the edited guides.');
+    }
+
+    writeFileSync(layout, '{');
+    await until(() => report().error?.includes(`--layout ${layout} is not valid JSON`) === true);
+    writeFileSync(layout, JSON.stringify(initial));
+    await until(() => report().insets?.left === 6);
+  } finally {
+    child.kill();
+    await closed;
+    output.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+void test('inspect watches its layout JSON', () => watchesLayout('inspect'));
+void test('preview watches its layout JSON', () => watchesLayout('preview'));
+
+/**
  * @evidence docs/spec.md#watching Suppresses all native notifications and checks startup saves, preserved-time replacements, idle behavior, error recovery and abort cleanup through metadata polling.
- * @evidenceReview docs/spec.md#watching #cced350 Ran 55 unit tests and the focused notification-suppression regression successfully, including exactly preserved mtime, idle inputs and stopped timers; the built implementation recovered all 100 immediate macOS saves.
+ * @evidenceReview docs/spec.md#watching #cf9d716 Reviewed the fallback checks for immediate saves, preserved timestamps, idle inputs, recovery after a failed read, and abort cleanup with native events suppressed.
  */
 export async function recoversLostWatchEvents(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-watch-fallback-'));

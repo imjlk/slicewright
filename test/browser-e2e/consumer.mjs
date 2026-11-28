@@ -169,6 +169,7 @@ async function scenario(page, bound, directory, scroll, baselineEnvironment) {
 
   const firstPanel = await bound.panel.capture();
   const normal = await bound.action.capture();
+  const scrollY = await page.evaluate(() => window.scrollY);
   const { snapshot: normalPanel, attempts: initialCaptureAttempts } = await settleInitialPanel(
     page, bound.panel, firstPanel, directory,
   );
@@ -189,9 +190,10 @@ async function scenario(page, bound, directory, scroll, baselineEnvironment) {
   strictEqual(normal.raster.width, normal.clip.width);
   strictEqual(normal.raster.height, normal.clip.height);
   strictEqual(normal.measurement.bounds.height, 52, 'Action geometry uses CSS pixels at both DPRs.');
-  strictEqual(normal.raster.height,
-    Math.ceil(normal.measurement.bounds.y + 52) - Math.floor(normal.measurement.bounds.y),
-    'Capture encloses fractional CSS coordinates without multiplying by device pixel ratio.');
+  const documentTop = normal.measurement.bounds.y + scrollY;
+  strictEqual(normal.clip.y, Math.floor(documentTop) - scrollY);
+  strictEqual(normal.raster.height, Math.ceil(documentTop + 52) - Math.floor(documentTop),
+    'Capture encloses document CSS coordinates at both DPRs and fractional scroll offsets.');
   await verify('stable-pixels', await bound.action.capture(), { reference: normal });
 
   if (scroll) {
