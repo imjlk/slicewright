@@ -15,6 +15,12 @@ export interface Rect {
 
 export type Size = Pick<Rect, 'width' | 'height'>;
 
+/**
+ * @evidence docs/spec.md#interior-alpha Classifies a pixel against the center's inclusive start and exclusive end on each axis.
+ * @evidenceReview docs/spec.md#interior-alpha #6a88cb1 Checked how offset content bounds separate center samples from the surrounding band.
+ * @evidence docs/spec.md#preview-diagnostics Applies the same half-open center exclusion when selecting band markers.
+ * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Checked that the center is excluded through its last pixel while the adjacent band pixel is marked.
+ */
 export function containsPixel(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
 }

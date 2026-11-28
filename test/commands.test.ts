@@ -178,10 +178,10 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
   const previous = process.exitCode;
   const input = 'examples/real/enamel-ring.png';
   try {
-    await rejects(
-      stdoutOf(['pack', input, '--out', join(dir, 'all.JsOn'), '--css']),
-      /all\.png.*companion JSON/,
-    );
+    const jsonOut = join(dir, 'all.JsOn');
+    for (const path of [jsonOut, jsonOut + '/.']) {
+      await rejects(stdoutOf(['pack', input, '--out', path, '--css']), /all\.png.*companion JSON/);
+    }
     deepStrictEqual(readdirSync(dir), []);
     await rejects(
       stdoutOf(['preview', input, '--out', join(dir, 'sheet.png'), '--cells', 'target']),

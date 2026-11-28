@@ -71,6 +71,8 @@ export function drawsDiagnostics(): void {
   // A saved finding with only a region still works above. A band finding
   // explicitly excludes partial pixels in the otherwise healthy center.
   source.data[pixelOffset(source, 3, 2) + 3] = 1;
+  source.data[pixelOffset(source, 7, 5) + 3] = 223;
+  source.data[pixelOffset(source, 8, 5) + 3] = 223;
   const band = diagnosticMarkers(source, [
     {
       code: 'alpha.interior',
@@ -82,7 +84,10 @@ export function drawsDiagnostics(): void {
       },
     },
   ]);
-  deepStrictEqual(band[0]?.rects, [{ x: 3, y: 2, width: 1, height: 1 }]);
+  deepStrictEqual(band[0]?.rects, [
+    { x: 3, y: 2, width: 1, height: 1 },
+    { x: 8, y: 5, width: 1, height: 1 },
+  ]);
 }
 
 void test('preview diagnostics', drawsDiagnostics);

@@ -172,6 +172,7 @@ export function readBuildManifest(json: unknown): BuildManifest {
       throw new BuildManifestError(`The path ${JSON.stringify(path)} contains a NUL character.`);
     }
   }
+  checkPackedImagePath(manifest.out);
   const names = manifest.pieces.map(pieceName);
   for (const name of [...names, manifest.name ?? stem(manifest.out)]) {
     if (!plainName(name)) {
@@ -296,6 +297,7 @@ export function runBuild(
     }
   });
   const out = resolve(baseDir, manifest.out);
+  checkPackedImagePath(out);
   const piecesDir = resolve(baseDir, manifest.piecesDir ?? join(dirname(manifest.out), 'pieces'));
   const packName = manifest.name ?? stem(manifest.out);
   const files: string[] = [];
@@ -364,10 +366,6 @@ export function runBuild(
         `The build output ${path} needs ${blocked} to be a directory, but it is a file.`,
       );
     }
-  }
-  const outputProblem = packedImagePathProblem(manifest.out);
-  if (outputProblem !== undefined) {
-    throw new BuildManifestError(outputProblem);
   }
   const write = (path: string, contents: string | Uint8Array): string => {
     if (overwrites(path)) {
@@ -743,6 +741,13 @@ function isDirectory(path: string): boolean {
 
 function pieceName(piece: BuildPiece): string {
   return piece.name ?? stem(piece.input);
+}
+
+function checkPackedImagePath(path: string): void {
+  const problem = packedImagePathProblem(path);
+  if (problem !== undefined) {
+    throw new BuildManifestError(problem);
+  }
 }
 
 function stem(path: string): string {

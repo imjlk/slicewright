@@ -50,7 +50,9 @@ export class PackInputError extends Error {}
  * @evidence docs/spec.md#atlas-packing Rejects JSON image paths with a PNG suggestion for both pack and manifest builds.
  * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Checked mixed-case JSON names and the companion atlas guidance shared by the two entry points.
  */
-export function packedImagePathProblem(path: string): string | undefined {
+export function packedImagePathProblem(output: string): string | undefined {
+  // Remove trailing separators and dot components while keeping relative paths relative.
+  const path = join(output, '.');
   if (/\.json$/i.test(path)) {
     const png = path.slice(0, -'.json'.length) + '.png';
     return `${path} names a JSON file. Use ${png} for the packed image. Packing writes the companion JSON atlas automatically.`;
