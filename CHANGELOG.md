@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 — 2026-11-29
+
+### Minor changes
+
+- [cdaa03a](https://github.com/imjlk/slicewright/commit/cdaa03a2eeb44111b5c9767deeee4bbde5268dbb) `inspect --watch` and `preview --watch` rerun when the JSON file passed to `--layout` changes. Saving new slice boundaries updates the inspection report or preview sheet, even if the PNG stays the same. — Thanks @imjlk!
+
+### Patch changes
+
+- [06c8ae9](https://github.com/imjlk/slicewright/commit/06c8ae91bef1b23646959eee3b68ac37744819b1) Clarify shell completion in CLI help, the command reference, and the art skill. Report commands print JSON, and `complete` prints a shell script. The JSON command catalog includes `complete`. — Thanks @imjlk!
+- [51312ef](https://github.com/imjlk/slicewright/commit/51312efd926f311530e562c9207a8da782eeb817) Preserve transparent colors in 8-bit and 16-bit RGB and grayscale PNGs, including one-pixel RGB images. Truecolor PNGs with a suggested palette now use their original color and alpha values when inspected, normalized, or packed. — Thanks @imjlk!
+- [0b8f1c0](https://github.com/imjlk/slicewright/commit/0b8f1c0216f267a203345428edca159ddcd1c7cb) Update typia to 15.5.0 and build with ttsc 0.38.1 and Go 1.27.4. The browser development tests use Playwright 1.65.1, and the optional public peers continue to accept Playwright 1.64. Packed-package checks run in plain Node and give Firefox a temporary app-data directory on macOS. — Thanks @imjlk!
+
 ## 0.9.0 — 2026-11-26
 
 ### Minor changes
