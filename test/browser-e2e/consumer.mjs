@@ -399,9 +399,18 @@ async function runEngine(browserType) {
 
 try {
   const baselinePolicyControls = await verifyFreshBaselineControls(join(output, 'baseline-policy-controls'));
+  const browserTypes = [chromium, firefox, webkit];
   const engines = [];
-  for (const browserType of [chromium, firefox, webkit]) {
-    engines.push(await runEngine(browserType));
+  if (process.env.SLICEWRIGHT_PARALLEL_BROWSERS === '1') {
+    // Each engine owns its output directory. Keep the fixture server alive
+    // until every engine has finished, including when one of them fails.
+    const results = await Promise.allSettled(browserTypes.map(runEngine));
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason;
+      engines.push(result.value);
+    }
+  } else {
+    for (const browserType of browserTypes) engines.push(await runEngine(browserType));
   }
   const report = {
     engines,

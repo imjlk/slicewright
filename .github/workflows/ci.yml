@@ -15,14 +15,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: ${{ matrix.suite == 'core' && matrix.target.name || format('Browser consumers ({0}, Node {1})', matrix.target.os, matrix.target.node) }}
+  check:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
-        suite: [core, consumers]
-        target:
-          - name: check (Linux, Node 24)
+        include:
+          # engines.node is >=22; keep Node 24 as the default job names.
+          - name: check
             os: ubuntu-latest
             node: 24
           - name: check (Windows)
@@ -34,7 +34,7 @@ jobs:
           - name: check (Windows, Node 22)
             os: windows-latest
             node: 22
-    runs-on: ${{ matrix.target.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: ${{ matrix.target.node }}
+          node-version: ${{ matrix.node }}
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -54,51 +54,36 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/ttsc/plugins
-          key: ${{ runner.os }}-${{ runner.arch }}-node${{ matrix.target.node }}-ttsc-plugins-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-node${{ matrix.target.node }}-ttsc-plugins-
+          key: ${{ runner.os }}-${{ runner.arch }}-node${{ matrix.node }}-ttsc-plugins-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-node${{ matrix.node }}-ttsc-plugins-
 
       # Type check, @ttsc/lint, format, and the @ttsc/evidence spec graph in one pass.
       - run: pnpm check
-        if: matrix.suite == 'core'
       - run: pnpm test
-        if: matrix.suite == 'core'
-      # These manifests use the runner's Chrome and the source checkout.
-      - run: pnpm engine:check
-        if: matrix.suite == 'core'
-      - run: pnpm engine:check --manifest examples/content-preview/manifest.json
-        if: matrix.suite == 'core'
-
       - run: pnpm build
-        if: matrix.suite == 'consumers'
       - name: Install Playwright browser engines with Linux dependencies
-        if: matrix.suite == 'consumers' && runner.os == 'Linux'
+        if: runner.os == 'Linux'
         run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Install Playwright browser engines
-        if: matrix.suite == 'consumers' && runner.os != 'Linux'
+        if: runner.os != 'Linux'
         run: pnpm exec playwright install chromium firefox webkit
-      # Keep the native browser run before the strict matcher snapshots.
-      # Cold Windows Firefox can change glyph rasterization between captures.
+      # Installs the packed public API in a clean project and drives the same
+      # HTML/CSS and Canvas scenarios with real browser input.
       - run: pnpm browser:check
-        if: matrix.suite == 'consumers'
+        env:
+          SLICEWRIGHT_PARALLEL_BROWSERS: '1'
       - run: pnpm playwright:check
-        if: matrix.suite == 'consumers'
       - name: Upload browser verification artifacts
-        if: always() && matrix.suite == 'consumers'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-verification-${{ runner.os }}-node${{ matrix.target.node }}
+          name: browser-verification-${{ runner.os }}-node${{ matrix.node }}
           path: |
             .slicewright/browser-e2e/
             .slicewright/playwright-e2e/
           if-no-files-found: ignore
-
-  check:
-    needs: verify
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Require every verification job to pass
-        env:
-          RESULT: ${{ needs.verify.result }}
-        run: test "$RESULT" = success
+      # Renders examples/real as Phaser 4 NineSlices and CSS border-images in
+      # the runner's Chrome and compares them with slicewright's renderer.
+      - run: pnpm engine:check
+      # A separate sheet keeps the WebGL canvas below common 8192px limits.
+      - run: pnpm engine:check --manifest examples/content-preview/manifest.json
