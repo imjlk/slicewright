@@ -405,10 +405,12 @@ try {
     // Each engine owns its output directory. Keep the fixture server alive
     // until every engine has finished, including when one of them fails.
     const results = await Promise.allSettled(browserTypes.map(runEngine));
+    const errors = [];
     for (const result of results) {
-      if (result.status === 'rejected') throw result.reason;
-      engines.push(result.value);
+      if (result.status === 'fulfilled') engines.push(result.value);
+      else errors.push(result.reason);
     }
+    if (errors.length > 0) throw new AggregateError(errors, 'Packed browser verification failed.');
   } else {
     for (const browserType of browserTypes) engines.push(await runEngine(browserType));
   }
