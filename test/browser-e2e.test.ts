@@ -123,6 +123,7 @@ export async function verifiesPackedBrowserConsumer(): Promise<BrowserConsumerRe
   const output = join(root, '.slicewright/browser-e2e');
   const npm = npmCli();
   try {
+    await rm(output, { recursive: true, force: true });
     await mkdir(output, { recursive: true });
     await run([npm, 'pack', '--ignore-scripts', '--pack-destination', consumer], root);
     const tarballs = (await readdir(consumer)).filter((file) => file.endsWith('.tgz'));
