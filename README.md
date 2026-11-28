@@ -261,6 +261,9 @@ Keep nine-slice frames untrimmed.
 Every result is an engine-neutral layout: each axis is a list of fixed,
 stretched, and tiled segments.
 
+With `--watch`, `inspect` refreshes its report and `preview` rewrites its sheet
+whenever the PNG or the JSON file passed to `--layout` changes.
+
 | Layout | Meaning | How to get it |
 | --- | --- | --- |
 | Nine-slice | Corners fixed; edges and center stretch | default |

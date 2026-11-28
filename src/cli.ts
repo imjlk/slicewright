@@ -223,7 +223,7 @@ slicewright inspect panel.png --insets 12,12,10,10`,
     input: image,
     watch: {
       type: 'boolean',
-      description: 'Inspect again when the image changes; prints one JSON line per run',
+      description: 'Inspect again when the image or --layout file changes. Print one JSON line per run.',
     },
     ...sliceArgs,
   },
@@ -239,7 +239,7 @@ slicewright inspect panel.png --insets 12,12,10,10`,
       failOnErrors(result.status === 'ok');
       return;
     }
-    await watchImage(ctx.values.input, once);
+    await watchImage(ctx.values.input, ctx.values.layout, once);
   },
 });
 
@@ -344,7 +344,7 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
     },
     watch: {
       type: 'boolean',
-      description: 'Render again when the image changes; prints one JSON line per run',
+      description: 'Render again when the image or --layout file changes. Print one JSON line per run.',
     },
     ...sliceArgs,
   },
@@ -379,7 +379,7 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
       print(once().value);
       return;
     }
-    await watchImage(ctx.values.input, once);
+    await watchImage(ctx.values.input, ctx.values.layout, once);
   },
 });
 
@@ -803,16 +803,21 @@ slicewright build ui.build.json --watch`,
   },
 });
 
-/** Watches one image, running `once` on every change, and exits as the last run did. */
-async function watchImage(input: string | undefined, once: () => WatchRun): Promise<void> {
+/** Watches the image and any supplied layout, then exits as the last run did. */
+async function watchImage(
+  input: string | undefined,
+  layout: string | undefined,
+  once: () => WatchRun,
+): Promise<void> {
   if (input === undefined) {
     throw new UsageError('Missing the image path.');
   }
+  const inputs = layout === undefined ? [input] : [input, layout];
   const status = await watchRuns(
-    [input],
+    inputs,
     { image: input },
     (record) => {
-      record([input]);
+      record(inputs);
       return once();
     },
     (value) => {

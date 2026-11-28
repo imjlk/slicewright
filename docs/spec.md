@@ -674,10 +674,12 @@ watched anew.
 
 Build, inspect, and preview can watch their inputs: they run once, then again
 whenever a file the run read changes, printing one JSON line per run, until
-interrupted. A run names its inputs before reading them (a build its manifest
-and every piece's input, inspect and preview the image), so a change during
-the run starts another; one that fails before naming them keeps watching the
-files of the run before, or the command's own input at first. A run that
+interrupted. A build watches its manifest and every piece's input. Inspect and
+preview watch the image and, when supplied, the `--layout` JSON file. Editing
+either file reruns the command and preview rewrites its sheet. Each run names
+its inputs before reading them, so a change during the run starts another.
+A run that fails before naming its inputs keeps watching the files of the
+previous run, or the command's initial inputs on the first run. A run that
 throws prints the command's input with `ok: false` and the error, and the
 watch goes on. Inputs are watched as for builds (see Build manifest): through
 their directories, missing directories through the nearest existing ancestor,

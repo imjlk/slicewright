@@ -48,7 +48,7 @@ export function watchBuild(
  * files, so an editor that replaces a file on save still counts.
  *
  * @evidence docs/spec.md#watching Runs again when any input changes, keeps watching after a failed or erroring run, and ends with the last run's status.
- * @evidenceReview docs/spec.md#watching #cced350 Read the revised contract, file identity scan, debounce, error snapshots and stop cleanup; reproduced one lost native notification after an immediate save in 500 macOS trials.
+ * @evidenceReview docs/spec.md#watching #cf9d716 Checked how record snapshots every input before a run and how the same paths are watched after a read error or an editor replacement.
  */
 export function watchRuns(
   initial: readonly string[],
