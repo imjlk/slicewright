@@ -64,9 +64,9 @@ Releases go through Sampo (`.sampo/config.toml`), as in mpgd-kit:
 - A PR that changes the published package's behavior, public API, CLI, skill,
   or package metadata adds a changeset in `.sampo/changesets/` (`pnpm
   sampo:add`, or a file with `npm/slicewright: patch|minor|major` front matter
-  and a user-facing description; `patch (Fixed)` style tags pick the changelog
-  section). Docs-only, CI-only, and example-only PRs need none; say so in the
-  PR summary.
+  and a user-facing description). Use a plain bump so the Sampo bot detects
+  the changeset on the PR. For docs-only, CI-only, and example-only PRs, say
+  in the PR summary that a changeset is unnecessary.
 - After CI passes on `main`, `.github/workflows/release.yml` runs Sampo: with
   pending changesets it opens or updates the release PR (`release/main`),
   which bumps `package.json` and `CHANGELOG.md`; never edit those two by hand
