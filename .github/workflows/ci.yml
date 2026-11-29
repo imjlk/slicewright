@@ -73,9 +73,11 @@ jobs:
         with:
           name: browser-verification-${{ runner.os }}-node${{ matrix.node }}${{ matrix.suite.name == 'core' && '-chromium-webkit' || '' }}
           path: |
-            .slicewright/browser-e2e*/
+            .slicewright/browser-e2e/
+            .slicewright/browser-e2e-firefox/
+            .slicewright/browser-e2e-chromium-webkit/
             .slicewright/playwright-e2e/
-          if-no-files-found: ignore
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'ignore' }}
       # Renders examples/real as Phaser 4 NineSlices and CSS border-images in
       # the runner's Chrome and compares them with slicewright's renderer.
       - run: pnpm engine:check
