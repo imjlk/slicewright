@@ -126,6 +126,12 @@ overridden deadlines, invalid inputs, capture errors, and separate attachment
 paths for concurrent assertions. Deliberately failing child tests are checked as
 negative controls. Their reports are kept under `.slicewright/playwright-e2e/`.
 
+To reproduce one of the Windows CI jobs, run `pnpm playwright:check matchers`
+or `pnpm playwright:check baselines` after the build. The first runs the matcher
+cases and checks their HTML reports. The second runs the baseline example through
+missing, approval, comparison, and regression cases. Each writes its own reports
+under `.slicewright/playwright-matchers/` or `.slicewright/playwright-baselines/`.
+
 Interaction and delayed-render checks capture the live UI on every attempt.
 Short deadline, soft-assertion, concurrent-attachment, and attachment-error
 probes first capture real DOM or Canvas snapshots outside the timed assertion.

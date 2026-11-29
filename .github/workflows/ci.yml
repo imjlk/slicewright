@@ -15,28 +15,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  linux:
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # engines.node is >=22; keep Node 24 as the default job names.
           - name: check
-            os: ubuntu-latest
             node: 24
-          - name: check (Windows)
-            os: windows-latest
-            node: 24
+            suite: all
           - name: check (Node 22)
-            os: ubuntu-latest
             node: 22
-          - name: check (Windows, Node 22)
-            os: windows-latest
-            node: 22
-    runs-on: ${{ matrix.os }}
+            suite: all
+    runs-on: ubuntu-latest
     timeout-minutes: 45
-    steps:
+    steps: &verification
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -59,7 +52,9 @@ jobs:
 
       # Type check, @ttsc/lint, format, and the @ttsc/evidence spec graph in one pass.
       - run: pnpm check
+        if: matrix.suite != 'matchers'
       - run: pnpm test
+        if: matrix.suite != 'matchers'
       - run: pnpm build
       - name: Install Playwright browser engines with Linux dependencies
         if: runner.os == 'Linux'
@@ -70,21 +65,75 @@ jobs:
       # Installs the packed public API in a clean project and drives the same
       # HTML/CSS and Canvas scenarios with real browser input.
       - run: pnpm browser:check
-        env:
-          # Linux Chromium can miss the fixture's hover paint under concurrent load.
-          SLICEWRIGHT_PARALLEL_BROWSERS: ${{ runner.os == 'Windows' && '1' || '0' }}
-      - run: pnpm playwright:check
+        if: matrix.suite != 'baselines'
+      - run: pnpm playwright:check ${{ matrix.suite }}
       - name: Upload browser verification artifacts
-        if: always()
+        if: always() && matrix.suite != 'baselines'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-verification-${{ runner.os }}-node${{ matrix.node }}
           path: |
             .slicewright/browser-e2e/
-            .slicewright/playwright-e2e/
+            .slicewright/playwright-${{ matrix.suite == 'all' && 'e2e' || matrix.suite }}/
+          if-no-files-found: ignore
+      - name: Upload baseline workflow artifacts
+        if: always() && matrix.suite == 'baselines'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-baselines-${{ runner.os }}-node${{ matrix.node }}
+          path: .slicewright/playwright-baselines/
           if-no-files-found: ignore
       # Renders examples/real as Phaser 4 NineSlices and CSS border-images in
       # the runner's Chrome and compares them with slicewright's renderer.
       - run: pnpm engine:check
+        if: matrix.suite != 'matchers'
       # A separate sheet keeps the WebGL canvas below common 8192px limits.
       - run: pnpm engine:check --manifest examples/content-preview/manifest.json
+        if: matrix.suite != 'matchers'
+
+  # Keep the packed browser API and its strict matcher snapshots on the same
+  # Windows runner. The baseline example has its own install and approvals.
+  windows22:
+    name: Windows Node 22 (${{ matrix.suite }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22]
+        suite: [matchers, baselines]
+    steps: *verification
+
+  windows24:
+    name: Windows Node 24 (${{ matrix.suite }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24]
+        suite: [matchers, baselines]
+    steps: *verification
+
+  # Keep each existing Windows check dependent on both suites for its Node version.
+  windows22-result:
+    name: check (Windows, Node 22)
+    needs: windows22
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      RESULT: ${{ needs.windows22.result }}
+    steps: &windows-result
+      - name: Require both Windows suites to pass
+        run: test "$RESULT" = success
+
+  windows24-result:
+    name: check (Windows)
+    needs: windows24
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      RESULT: ${{ needs.windows24.result }}
+    steps: *windows-result
