@@ -643,59 +643,6 @@ async function verifyRunner(report: RunnerReport, output: string): Promise<{
   return { cases, browsers, attachments: artifactNames.size };
 }
 
-type MatcherReport = Omit<PlaywrightConsumerReport, 'baselineWorkflow'>;
-type BaselineReport = Pick<PlaywrightConsumerReport, 'baselineWorkflow' | 'output'>;
-type ConsumerSuite = 'all' | 'matchers' | 'baselines';
-
-async function verifiesInstalledMatchers(consumer: string, output: string): Promise<MatcherReport> {
-  await cp(join(root, 'test/playwright-consumer'), consumer, { recursive: true });
-  await cp(join(root, 'test/browser-e2e/stable-capture.mjs'), join(consumer, 'stable-capture.mjs'));
-  for (const name of ['focus-consumer.mjs', 'focus.html', 'regions-consumer.mjs']) {
-    await cp(join(root, 'test/browser-e2e', name), join(consumer, name));
-  }
-  await cp(join(root, 'examples/browser-e2e'), join(consumer, 'fixture'), { recursive: true });
-  await cp(join(consumer, 'contract.ts.txt'), join(consumer, 'contract.ts'));
-  await writeFile(join(consumer, 'tsconfig.json'), `${JSON.stringify({
-    compilerOptions: {
-      target: 'ES2023', lib: ['ES2023', 'DOM'], module: 'NodeNext', moduleResolution: 'NodeNext',
-      strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
-      noEmit: true, skipLibCheck: false, types: ['node'],
-    },
-    include: ['contract.ts'],
-  }, null, 2)}\n`);
-  const compiler = join(dirname(require.resolve('ttsc/package.json')), 'lib/launcher/ttsc.js');
-  await run([compiler, '-p', join(consumer, 'tsconfig.json')], consumer);
-  await run(['--input-type=module', '-e', `
-    import { rejects } from 'node:assert/strict';
-    import { expect } from 'slicewright/playwright';
-    await rejects(async () => expect({ capture() { throw new Error('must not capture'); } })
-      .toMatchUI({}), /Playwright Test/);
-  `], consumer);
-  const runnerReportPath = join(output, 'runner-report.json');
-  await run(
-    [join(consumer, 'node_modules/@playwright/test/cli.js'), 'test'],
-    consumer,
-    {
-      ...process.env,
-      SLICEWRIGHT_CONSUMER_REPORT: runnerReportPath,
-      SLICEWRIGHT_CONSUMER_OUTPUT: join(output, 'test-results'),
-    },
-    1,
-    360_000,
-  );
-  const runnerReport = typia.assert<RunnerReport>(
-    JSON.parse(await readFile(runnerReportPath, 'utf8')),
-  );
-  const verified = await verifyRunner(runnerReport, output);
-  await run([join(consumer, 'inspect-reports.mjs'), runnerReportPath], consumer);
-  return {
-    passed: verified.cases.filter((entry) => !entry.rejected).length,
-    negativeControls: verified.cases.filter((entry) => entry.rejected).length,
-    ...verified,
-    output,
-  };
-}
-
 /**
  * Installs the tarball outside the repository and verifies real Playwright Test
  * semantics through public imports, including intentionally failing child tests.
@@ -713,13 +660,10 @@ async function verifiesInstalledMatchers(consumer: string, output: string): Prom
  * @evidence docs/spec.md#browser-engine-compatibility Runs each installed public matcher scenario in Chromium, Firefox, and WebKit projects, validates actual engine identity and independent outcomes, and checks globally unique artifacts within each engine directory.
  * @evidenceReview docs/spec.md#browser-engine-compatibility #d7e3d78 Re-read the compatibility contract, three-project checks, strict matcher references, and the completed macOS report with 51 expected outcomes and 147 unique attachments; the separate baseline fixture allowance does not change these matcher comparisons or deadline probes.
  */
-export function verifiesPackedPlaywrightConsumer(): Promise<PlaywrightConsumerReport>;
-export function verifiesPackedPlaywrightConsumer(suite: ConsumerSuite): Promise<MatcherReport | BaselineReport>;
-export async function verifiesPackedPlaywrightConsumer(suite: ConsumerSuite = 'all'): Promise<MatcherReport | BaselineReport> {
+export async function verifiesPackedPlaywrightConsumer(): Promise<PlaywrightConsumerReport> {
   ok(existsSync(join(root, 'dist/playwright.js')), 'Run pnpm build before pnpm playwright:check.');
   const consumer = await mkdtemp(join(tmpdir(), 'slicewright-playwright-consumer-'));
-  const directory = suite === 'all' ? 'playwright-e2e' : `playwright-${suite}`;
-  const output = join(root, '.slicewright', directory);
+  const output = join(root, '.slicewright/playwright-e2e');
   const npm = npmCli();
   try {
     await rm(output, { recursive: true, force: true });
@@ -735,6 +679,7 @@ export async function verifiesPackedPlaywrightConsumer(suite: ConsumerSuite = 'a
       type: 'module',
       dependencies: { slicewright: `file:./${tarball}` },
     };
+    await writeFile(join(consumer, 'package.json'), `${JSON.stringify(packageJson, null, 2)}\n`);
     const install = [
       npm,
       'install',
@@ -743,21 +688,18 @@ export async function verifiesPackedPlaywrightConsumer(suite: ConsumerSuite = 'a
       '--no-audit',
       '--no-fund',
     ];
-    if (suite !== 'baselines') {
-      await writeFile(join(consumer, 'package.json'), `${JSON.stringify(packageJson, null, 2)}\n`);
-      await run(install, consumer);
-      await run(['--input-type=module', '-e', `
-        import { throws } from 'node:assert/strict';
-        import { createRequire } from 'node:module';
-        const require = createRequire(import.meta.url);
-        for (const peer of ['playwright-core', '@playwright/test']) {
-          throws(() => require.resolve(peer), { code: 'MODULE_NOT_FOUND' });
-        }
-        await import('slicewright');
-        await import('slicewright/browser');
-      `], consumer);
-      await run([join(consumer, 'node_modules/slicewright/dist/cli.js'), '--help'], consumer);
-    }
+    await run(install, consumer);
+    await run(['--input-type=module', '-e', `
+      import { throws } from 'node:assert/strict';
+      import { createRequire } from 'node:module';
+      const require = createRequire(import.meta.url);
+      for (const peer of ['playwright-core', '@playwright/test']) {
+        throws(() => require.resolve(peer), { code: 'MODULE_NOT_FOUND' });
+      }
+      await import('slicewright');
+      await import('slicewright/browser');
+    `], consumer);
+    await run([join(consumer, 'node_modules/slicewright/dist/cli.js'), '--help'], consumer);
     await writeFile(join(consumer, 'package.json'), `${JSON.stringify({
       ...packageJson,
       dependencies: {
@@ -779,15 +721,57 @@ export async function verifiesPackedPlaywrightConsumer(suite: ConsumerSuite = 'a
         }
       }
     `], consumer);
-    let report: MatcherReport | BaselineReport;
-    if (suite === 'baselines') {
-      report = { baselineWorkflow: await verifiesBaselineWorkflow(consumer, output), output };
-    } else {
-      const matchers = await verifiesInstalledMatchers(consumer, output);
-      report = suite === 'all'
-        ? { baselineWorkflow: await verifiesBaselineWorkflow(consumer, output), ...matchers }
-        : matchers;
+    await cp(join(root, 'test/playwright-consumer'), consumer, { recursive: true });
+    await cp(
+      join(root, 'test/browser-e2e/stable-capture.mjs'),
+      join(consumer, 'stable-capture.mjs'),
+    );
+    for (const name of ['focus-consumer.mjs', 'focus.html', 'regions-consumer.mjs']) {
+      await cp(join(root, 'test/browser-e2e', name), join(consumer, name));
     }
+    await cp(join(root, 'examples/browser-e2e'), join(consumer, 'fixture'), { recursive: true });
+    await cp(join(consumer, 'contract.ts.txt'), join(consumer, 'contract.ts'));
+    await writeFile(join(consumer, 'tsconfig.json'), `${JSON.stringify({
+      compilerOptions: {
+        target: 'ES2023', lib: ['ES2023', 'DOM'], module: 'NodeNext', moduleResolution: 'NodeNext',
+        strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
+        noEmit: true, skipLibCheck: false, types: ['node'],
+      },
+      include: ['contract.ts'],
+    }, null, 2)}\n`);
+    const compiler = join(dirname(require.resolve('ttsc/package.json')), 'lib/launcher/ttsc.js');
+    await run([compiler, '-p', join(consumer, 'tsconfig.json')], consumer);
+    await run(['--input-type=module', '-e', `
+      import { rejects } from 'node:assert/strict';
+      import { expect } from 'slicewright/playwright';
+      await rejects(async () => expect({ capture() { throw new Error('must not capture'); } })
+        .toMatchUI({}), /Playwright Test/);
+    `], consumer);
+    const runnerReportPath = join(output, 'runner-report.json');
+    await run(
+      [join(consumer, 'node_modules/@playwright/test/cli.js'), 'test'],
+      consumer,
+      {
+        ...process.env,
+        SLICEWRIGHT_CONSUMER_REPORT: runnerReportPath,
+        SLICEWRIGHT_CONSUMER_OUTPUT: join(output, 'test-results'),
+      },
+      1,
+      360_000,
+    );
+    const runnerReport = typia.assert<RunnerReport>(
+      JSON.parse(await readFile(runnerReportPath, 'utf8')),
+    );
+    const verified = await verifyRunner(runnerReport, output);
+    await run([join(consumer, 'inspect-reports.mjs'), runnerReportPath], consumer);
+    const baselineWorkflow = await verifiesBaselineWorkflow(consumer, output);
+    const report = {
+      baselineWorkflow,
+      passed: verified.cases.filter((entry) => !entry.rejected).length,
+      negativeControls: verified.cases.filter((entry) => entry.rejected).length,
+      ...verified,
+      output,
+    };
     await writeFile(join(output, 'consumer-report.json'), `${JSON.stringify(report, null, 2)}\n`);
     return report;
   } finally {

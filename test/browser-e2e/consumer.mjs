@@ -400,9 +400,12 @@ async function runEngine(browserType) {
 try {
   const baselinePolicyControls = await verifyFreshBaselineControls(join(output, 'baseline-policy-controls'));
   const engines = [];
-  // A concurrent native browser can interfere with the real hover/press checks.
-  for (const browserType of [chromium, firefox, webkit]) {
-    engines.push(await runEngine(browserType));
+  const types = { chromium, firefox, webkit };
+  const requested = process.argv.slice(3);
+  // Keep native input on one browser at a time on each runner.
+  for (const name of requested.length ? requested : Object.keys(types)) {
+    ok(Object.hasOwn(types, name), `Unknown browser: ${name}`);
+    engines.push(await runEngine(types[name]));
   }
   const report = {
     engines,
