@@ -222,6 +222,12 @@ to install system dependencies too. Missing engines fail the command with
 installation guidance. `SLICEWRIGHT_CHROME_CHANNEL` selects an installed Chrome
 channel for Chromium only; Firefox and WebKit always use the locked engines.
 
+For a focused run, pass engine names after `pnpm browser:check`. The Windows
+CI jobs use `pnpm browser:check chromium webkit` and `pnpm browser:check firefox`.
+Their reports go into `.slicewright/browser-e2e-chromium-webkit/` and
+`.slicewright/browser-e2e-firefox/`. With no arguments the command runs
+all three engines.
+
 The browser consumer runs identical DOM/Canvas scenarios in all three engines,
 including scroll and DPR changes, fixed/sticky captures, persisted baselines,
 and deliberate failures. Its report records each browser's name and version;

@@ -15,6 +15,7 @@ import { consumerEnv } from './consumer-env.js';
 const execute = promisify(execFile);
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const browserNames = ['chromium', 'firefox', 'webkit'] as const;
 
 interface BrowserConsumerCase {
   readonly browser: 'chromium' | 'firefox' | 'webkit';
@@ -117,10 +118,19 @@ async function installedVersion(name: string): Promise<string> {
  * @evidence docs/spec.md#browser-engine-compatibility Runs the same packed DOM and Canvas consumer scenarios on Chromium, Firefox, and WebKit, requiring each engine's interaction cases, negative controls, capture probes, and separate-process baseline round-trips with separate artifacts.
  * @evidenceReview docs/spec.md#browser-engine-compatibility #d7e3d78 Inspected the text-only fresh-capture tolerance, exact metadata, clip, alpha and outside-text guards, and pre-save clone equality; ran the packed three-engine consumer with 54 scenarios, six capture probes, six baseline round-trips, and all five policy boundary controls passing.
  */
-export async function verifiesPackedBrowserConsumer(): Promise<BrowserConsumerReport> {
+export async function verifiesPackedBrowserConsumer(
+  requested: readonly string[] = browserNames,
+): Promise<BrowserConsumerReport> {
+  const selected = browserNames.filter((name) => requested.includes(name));
+  if (selected.length === 0 || selected.length !== requested.length) {
+    throw new Error('Usage: pnpm browser:check [chromium] [firefox] [webkit] (each at most once)');
+  }
   ok(existsSync(join(root, 'dist/browser.js')), 'Run pnpm build before pnpm browser:check.');
   const consumer = await mkdtemp(join(tmpdir(), 'slicewright-browser-consumer-'));
-  const output = join(root, '.slicewright/browser-e2e');
+  const directory = selected.length === browserNames.length
+    ? 'browser-e2e'
+    : `browser-e2e-${selected.join('-')}`;
+  const output = join(root, '.slicewright', directory);
   const npm = npmCli();
   try {
     await rm(output, { recursive: true, force: true });
@@ -205,7 +215,11 @@ export async function verifiesPackedBrowserConsumer(): Promise<BrowserConsumerRe
     }, null, 2)}\n`);
     const compiler = join(dirname(require.resolve('ttsc/package.json')), 'lib/launcher/ttsc.js');
     await run([compiler, '-p', join(consumer, 'tsconfig.json')], consumer);
-    const stdout = await run([join(consumer, 'consumer.mjs'), output], consumer, 900_000);
+    const stdout = await run(
+      [join(consumer, 'consumer.mjs'), output, ...selected],
+      consumer,
+      900_000,
+    );
     const report = typia.assert<BrowserConsumerReport>(JSON.parse(stdout));
     strictEqual(
       report.baselinePolicyControls,
@@ -214,8 +228,8 @@ export async function verifiesPackedBrowserConsumer(): Promise<BrowserConsumerRe
     );
     deepStrictEqual(
       report.engines.map((engine) => engine.browser),
-      ['chromium', 'firefox', 'webkit'],
-      'Every required browser engine must run without skips.',
+      selected,
+      'Every selected browser engine must run exactly once.',
     );
     for (const engine of report.engines) {
       strictEqual(engine.htmlReport, true);
@@ -266,28 +280,28 @@ export async function verifiesPackedBrowserConsumer(): Promise<BrowserConsumerRe
     }
     strictEqual(
       report.passed,
-      24,
-      'Every viewport/DPR/scroll case must pass on all three engines.',
+      8 * selected.length,
+      'Every viewport/DPR/scroll case must pass on each selected engine.',
     );
     strictEqual(
       report.negativeControls,
-      30,
-      'Every injected failure must be detected on both renderers and all three engines.',
+      10 * selected.length,
+      'Every injected failure must be detected on both renderers and each selected engine.',
     );
-    strictEqual(report.cases.length, 54);
+    strictEqual(report.cases.length, 18 * selected.length);
     deepStrictEqual(
       report.cases,
       report.engines.flatMap((engine) => engine.cases),
     );
     strictEqual(
       report.captureProbes,
-      6,
-      'Fixed and sticky captures must preserve fractional CSS geometry on all three engines.',
+      2 * selected.length,
+      'Fixed and sticky captures must preserve fractional CSS geometry on each selected engine.',
     );
     strictEqual(
       report.baselineRoundTrips,
-      6,
-      'Both renderers must restore baselines and detect rendered activation on all three engines.',
+      2 * selected.length,
+      'Both renderers must restore baselines and detect rendered activation on each selected engine.',
     );
     return report;
   } finally {

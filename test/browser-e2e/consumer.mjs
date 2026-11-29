@@ -399,20 +399,13 @@ async function runEngine(browserType) {
 
 try {
   const baselinePolicyControls = await verifyFreshBaselineControls(join(output, 'baseline-policy-controls'));
-  const browserTypes = [chromium, firefox, webkit];
   const engines = [];
-  if (process.env.SLICEWRIGHT_PARALLEL_BROWSERS === '1') {
-    // Each engine owns its output directory. Keep the fixture server alive
-    // until every engine has finished, including when one of them fails.
-    const results = await Promise.allSettled(browserTypes.map(runEngine));
-    const errors = [];
-    for (const result of results) {
-      if (result.status === 'fulfilled') engines.push(result.value);
-      else errors.push(result.reason);
-    }
-    if (errors.length > 0) throw new AggregateError(errors, 'Packed browser verification failed.');
-  } else {
-    for (const browserType of browserTypes) engines.push(await runEngine(browserType));
+  const types = { chromium, firefox, webkit };
+  const requested = process.argv.slice(3);
+  // Keep native input on one browser at a time on each runner.
+  for (const name of requested.length ? requested : Object.keys(types)) {
+    ok(Object.hasOwn(types, name), `Unknown browser: ${name}`);
+    engines.push(await runEngine(types[name]));
   }
   const report = {
     engines,
