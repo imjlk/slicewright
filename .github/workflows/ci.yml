@@ -70,6 +70,9 @@ jobs:
       # Installs the packed public API in a clean project and drives the same
       # HTML/CSS and Canvas scenarios with real browser input.
       - run: pnpm browser:check
+        env:
+          # Linux Chromium can miss the fixture's hover paint under concurrent load.
+          SLICEWRIGHT_PARALLEL_BROWSERS: ${{ runner.os == 'Windows' && '1' || '0' }}
       - run: pnpm playwright:check
       - name: Upload browser verification artifacts
         if: always()
