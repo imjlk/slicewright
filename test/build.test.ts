@@ -19,6 +19,7 @@ import {
   readBuildManifest,
   relativeBuildReport,
   runBuild,
+  type BuildPieceReport,
 } from '../src/build.js';
 import { buildManifestSchema, buildManifestSchemaUrl, schemaAt } from '../src/manifest-schema.js';
 import type { PhaserJsonHashAtlas } from '../src/phaser.js';
@@ -52,8 +53,9 @@ export function buildsManifests(): void {
 
     const report = runBuild(manifest, dir, dir);
     strictEqual(report.ok, true);
-    // A slice-only manifest keeps its typed inset fields even after paths are made relative.
-    ok((relativeBuildReport(report, dir).pieces[0]?.insets.left ?? 0) > 0);
+    // Existing consumers can read slice geometry through the published report type.
+    const slicedPieces: readonly BuildPieceReport[] = relativeBuildReport(report, dir).pieces;
+    ok((slicedPieces[0]?.insets.left ?? 0) > 0);
     deepStrictEqual(
       report.pieces.map((piece) => [piece.name, piece.ok, piece.mode]),
       [

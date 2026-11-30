@@ -121,22 +121,25 @@ interface BuildPieceOutput {
   }>;
 }
 
-export type BuildPieceReport = BuildPieceOutput & (
-  | {
-      readonly kind?: 'slice';
-      readonly mode: string;
-      readonly insets: SliceInsets;
-      readonly contentPadding: SliceInsets | null;
-      readonly minSize: { readonly width: number; readonly height: number };
-    }
-  | {
-      readonly kind: 'sprite';
-      readonly mode?: never;
-      readonly insets?: never;
-      readonly contentPadding?: never;
-      readonly minSize?: never;
-    }
-);
+/** The slice geometry and outputs of a normalized piece. */
+export interface BuildPieceReport extends BuildPieceOutput {
+  readonly kind?: 'slice';
+  readonly mode: string;
+  readonly insets: SliceInsets;
+  readonly contentPadding: SliceInsets | null;
+  readonly minSize: { readonly width: number; readonly height: number };
+}
+
+/** A plain frame carries its preparation steps and emitted files. */
+export interface BuildSpriteReport extends BuildPieceOutput {
+  readonly kind: 'sprite';
+  readonly mode?: never;
+  readonly insets?: never;
+  readonly contentPadding?: never;
+  readonly minSize?: never;
+}
+
+type PieceReport = BuildPieceReport | BuildSpriteReport;
 
 export interface BuildGroupReport {
   readonly name: string;
@@ -149,7 +152,7 @@ export interface BuildGroupReport {
   readonly findings: readonly Finding[];
 }
 
-export interface BuildReport<Piece extends BuildPieceReport = BuildPieceReport> {
+export interface BuildReport<Piece extends PieceReport = PieceReport> {
   readonly ok: boolean;
   readonly pieces: readonly Piece[];
   readonly groups: readonly BuildGroupReport[];
@@ -326,7 +329,7 @@ export function runBuild<const Manifest extends BuildManifest>(
   baseDir: string,
   servedFrom?: string,
   protect?: readonly string[],
-): Manifest extends SlicedManifest ? BuildReport<Extract<BuildPieceReport, { kind?: 'slice' }>> : BuildReport;
+): Manifest extends SlicedManifest ? BuildReport<BuildPieceReport> : BuildReport;
 export function runBuild(
   manifest: BuildManifest,
   baseDir: string,
@@ -442,7 +445,7 @@ export function runBuild(
   const results = loaded.map((item) => item.result);
   const groups = checkGroups(manifest, sources, results);
 
-  const pieces = manifest.pieces.map((piece, index): BuildPieceReport => {
+  const pieces = manifest.pieces.map((piece, index): PieceReport => {
     const name = pieceName(piece);
     const input = resolve(baseDir, piece.input);
     const result = results[index];
@@ -557,7 +560,7 @@ export function runBuild(
  * @evidence docs/spec.md#build-manifest Reports the input, written files, and pack files relative to the manifest, like the paths in it.
  * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked that relative reports preserve the sprite kind and resolve its image and single-frame atlas in the same way as sliced pieces.
  */
-export function relativeBuildReport<Piece extends BuildPieceReport>(
+export function relativeBuildReport<Piece extends PieceReport>(
   report: BuildReport<Piece>,
   baseDir: string,
 ): BuildReport<Piece> {
