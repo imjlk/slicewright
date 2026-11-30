@@ -22,7 +22,7 @@
     },
     "css": {
       "type": "boolean",
-      "description": "Also write one stylesheet with a class per piece."
+      "description": "Also write one stylesheet with a border-image class per sliced piece."
     },
     "spacing": {
       "type": "integer",
@@ -61,11 +61,22 @@
       "properties": {
         "input": {
           "type": "string",
-          "description": "PNG to normalize, relative to the manifest."
+          "description": "Source PNG, relative to the manifest."
         },
         "name": {
           "type": "string",
           "description": "Frame name and file name of the normalized piece; defaults to the input's file name."
+        },
+        "kind": {
+          "oneOf": [
+            {
+              "const": "slice"
+            },
+            {
+              "const": "sprite"
+            }
+          ],
+          "description": "A slice is normalized and inspected. A sprite is packed as an ordinary image. Defaults to slice."
         },
         "width": {
           "type": "integer",
@@ -91,7 +102,7 @@
         },
         "crop": {
           "type": "boolean",
-          "description": "Crop transparent margins first; true by default."
+          "description": "Crop transparent margins first. Defaults to true for slices and false for sprites."
         },
         "keep": {
           "type": "integer",
@@ -171,14 +182,43 @@
           "items": {
             "type": "string"
           },
-          "description": "Export targets written next to the normalized piece."
+          "description": "Per-piece export targets. Plain sprites support Phaser."
         }
       },
       "required": [
         "input"
       ],
       "additionalProperties": false,
-      "description": "One piece of a build: a PNG and how to normalize it."
+      "description": "A source PNG and its preparation settings.",
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "sprite"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "keep": false,
+          "insets": false,
+          "padding": false,
+          "mode": false,
+          "regions": false,
+          "tile": false,
+          "tolerance": false,
+          "outlierRatio": false,
+          "noise": false,
+          "targets": {
+            "type": "array",
+            "items": {
+              "const": "phaser"
+            }
+          }
+        }
+      }
     },
     "BuildGroup": {
       "type": "object",

@@ -13,9 +13,15 @@ import typia, { type tags } from 'typia';
 
 import { defaultInspectOptions, type Finding, type InspectOptions } from './inspect.js';
 import { compareSet } from './compare.js';
-import { normalizeRaster, type NormalizeResult, type NormalizeStep } from './normalize.js';
+import {
+  normalizeRaster,
+  prepareRaster,
+  type NormalizeResult,
+  type NormalizeStep,
+} from './normalize.js';
 import { buildPack, packedImagePathProblem, type PackFilesResult } from './pack-files.js';
 import { defaultPackOptions } from './pack.js';
+import { createSingleFrameAtlas } from './phaser.js';
 import { decodePng, encodePng } from './png.js';
 import type { Raster } from './raster.js';
 import {
@@ -24,21 +30,23 @@ import {
   InvalidJsonError,
   parseJsonFile,
 } from './friendly-errors.js';
-import { buildManifestSchema } from './manifest-schema.js';
+import { buildManifestSchema, sliceOnlyPieceFields } from './manifest-schema.js';
 import { parseInsets, type SliceInsets, type SliceMode } from './slices.js';
 import { exportForTarget, findTarget, sliceTargets } from './targets/index.js';
 
-/** One piece of a build: a PNG and how to normalize it. */
+/** A source PNG and its preparation settings. */
 export interface BuildPiece {
-  /** PNG to normalize, relative to the manifest. */
+  /** Source PNG, relative to the manifest. */
   readonly input: string;
   /** Frame name and file name of the normalized piece; defaults to the input's file name. */
   readonly name?: string;
+  /** A slice is normalized and inspected. A sprite is packed as an ordinary image. Defaults to slice. */
+  readonly kind?: 'slice' | 'sprite';
   readonly width?: number & tags.Type<'uint32'> & tags.Minimum<1>;
   readonly height?: number & tags.Type<'uint32'> & tags.Minimum<1>;
   readonly scale?: number & tags.ExclusiveMinimum<0>;
   readonly filter?: 'area' | 'nearest';
-  /** Crop transparent margins first; true by default. */
+  /** Crop transparent margins first. Defaults to true for slices and false for sprites. */
   readonly crop?: boolean;
   /** Rebuild keeping this many pixels of each uniform stretch span. */
   readonly keep?: number & tags.Type<'uint32'> & tags.Minimum<1>;
@@ -53,7 +61,7 @@ export interface BuildPiece {
   readonly tolerance?: number & tags.Minimum<0> & tags.Maximum<255>;
   readonly outlierRatio?: number & tags.Minimum<0> & tags.ExclusiveMaximum<1>;
   readonly noise?: 'auto' | 'off';
-  /** Export targets written next to the normalized piece. */
+  /** Per-piece export targets. Plain sprites support Phaser. */
   readonly targets?: readonly string[];
 }
 
@@ -78,7 +86,7 @@ export interface BuildManifest {
   readonly name?: string;
   /** Where normalized pieces go, relative to the manifest; defaults to `pieces` beside `out`. */
   readonly piecesDir?: string;
-  /** Also write one stylesheet with a class per piece. */
+  /** Also write one stylesheet with a border-image class per sliced piece. */
   readonly css?: boolean;
   readonly spacing?: number & tags.Type<'uint32'> & tags.Maximum<64>;
   readonly extrude?: number & tags.Type<'uint32'> & tags.Maximum<64>;
@@ -87,20 +95,21 @@ export interface BuildManifest {
   readonly groups?: readonly BuildGroup[];
 }
 
+/** Manifests whose pieces all use the original slice behavior. */
+type SlicedManifest = BuildManifest & {
+  readonly pieces: readonly (BuildPiece & { readonly kind?: 'slice' })[];
+};
+
 /** A manifest that parses but cannot be built; the CLI reports it as a usage error. */
 export class BuildManifestError extends Error {}
 
-export interface BuildPieceReport {
+interface BuildPieceOutput {
   readonly name: string;
   readonly input: string;
   readonly image: string;
   readonly atlas: string | undefined;
   readonly ok: boolean;
   readonly steps: readonly NormalizeStep[];
-  readonly mode: string;
-  readonly insets: SliceInsets;
-  readonly contentPadding: SliceInsets | null;
-  readonly minSize: { readonly width: number; readonly height: number };
   readonly findings: readonly Finding[];
   readonly exports: ReadonlyArray<{
     readonly target: string;
@@ -111,6 +120,23 @@ export interface BuildPieceReport {
     readonly findings: readonly Finding[];
   }>;
 }
+
+export type BuildPieceReport = BuildPieceOutput & (
+  | {
+      readonly kind?: 'slice';
+      readonly mode: string;
+      readonly insets: SliceInsets;
+      readonly contentPadding: SliceInsets | null;
+      readonly minSize: { readonly width: number; readonly height: number };
+    }
+  | {
+      readonly kind: 'sprite';
+      readonly mode?: never;
+      readonly insets?: never;
+      readonly contentPadding?: never;
+      readonly minSize?: never;
+    }
+);
 
 export interface BuildGroupReport {
   readonly name: string;
@@ -123,9 +149,9 @@ export interface BuildGroupReport {
   readonly findings: readonly Finding[];
 }
 
-export interface BuildReport {
+export interface BuildReport<Piece extends BuildPieceReport = BuildPieceReport> {
   readonly ok: boolean;
-  readonly pieces: readonly BuildPieceReport[];
+  readonly pieces: readonly Piece[];
   readonly groups: readonly BuildGroupReport[];
   /** The pack, or null when a piece failed and nothing was packed. */
   readonly pack: {
@@ -152,8 +178,11 @@ export interface BuildReport {
  * scale or a size, and every target must exist.
  *
  * @evidence docs/spec.md#build-manifest Validates the manifest shape (allowing $schema, reporting every shape problem at once), unique plain piece names, size or scale, insets syntax, and known targets before anything is built.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the sprite field and group validation alongside the existing manifest, name and target checks.
  */
+export function readBuildManifest<const Input>(
+  json: Input,
+): Input extends SlicedManifest ? SlicedManifest : BuildManifest;
 export function readBuildManifest(json: unknown): BuildManifest {
   // Unknown keys are refused, so a misspelled setting is not silently ignored.
   const checked = typia.validateEquals<BuildManifest>(json);
@@ -198,6 +227,11 @@ export function readBuildManifest(json: unknown): BuildManifest {
       if (piece === undefined) {
         throw new BuildManifestError(`Group "${group.name}" names unknown piece "${member}".`);
       }
+      if (piece.kind === 'sprite') {
+        throw new BuildManifestError(
+          `Group "${group.name}" requires sliced states. "${member}" is a sprite.`,
+        );
+      }
       const other = grouped.get(member);
       if (other !== undefined) {
         throw new BuildManifestError(
@@ -229,6 +263,9 @@ export function readBuildManifest(json: unknown): BuildManifest {
   }
   manifest.pieces.forEach((piece, index) => {
     const label = names[index] ?? piece.input;
+    if (piece.kind === 'sprite') {
+      checkSpriteOptions(piece);
+    }
     if (piece.scale !== undefined && (piece.width !== undefined || piece.height !== undefined)) {
       throw new BuildManifestError(`Piece "${label}" gives scale and a size; give one.`);
     }
@@ -277,10 +314,19 @@ export function buildInputs(manifest: BuildManifest, manifestPath: string): stri
 }
 
 /**
- * Normalizes every piece, writes it with a one-frame atlas and its exports,
+ * Prepares every piece, writes it with a one-frame atlas and its exports,
  * then packs the pieces into one atlas. Paths in the manifest are relative to
  * `baseDir`. Nothing is packed when a piece fails.
+ *
+ * @evidence docs/spec.md#build-manifest Packs prepared sprites and normalized slices into a single atlas, retaining both the plain frame and the sliced frames' metadata.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the two preparation paths, one-frame atlas writes, and the shared pack input list.
  */
+export function runBuild<const Manifest extends BuildManifest>(
+  manifest: Manifest,
+  baseDir: string,
+  servedFrom?: string,
+  protect?: readonly string[],
+): Manifest extends SlicedManifest ? BuildReport<Extract<BuildPieceReport, { kind?: 'slice' }>> : BuildReport;
 export function runBuild(
   manifest: BuildManifest,
   baseDir: string,
@@ -379,6 +425,17 @@ export function runBuild(
 
   const loaded = manifest.pieces.map((piece) => {
     const source = decodePng(readFileSync(resolve(baseDir, piece.input)));
+    if (piece.kind === 'sprite') {
+      checkSpriteOptions(piece);
+      return {
+        source,
+        result: prepareRaster(source, {
+          ...piece,
+          crop: piece.crop === true,
+          filter: piece.filter ?? 'area',
+        }),
+      };
+    }
     return { source, result: normalizePiece(piece, source) };
   });
   const sources = loaded.map((item) => item.source);
@@ -390,9 +447,25 @@ export function runBuild(
     const input = resolve(baseDir, piece.input);
     const result = results[index];
     if (result === undefined) {
-      throw new Error(`Piece "${name}" was not normalized.`);
+      throw new Error(`Piece "${name}" was not prepared.`);
     }
     const image = write(join(piecesDir, `${name}.png`), encodePng(result.raster));
+    if (!('report' in result)) {
+      const { width, height } = result.raster;
+      const frame = createSingleFrameAtlas(name, `${name}.png`, width, height);
+      const atlas = write(join(piecesDir, `${name}.json`), `${JSON.stringify(frame, null, 2)}\n`);
+      return {
+        name,
+        input,
+        image,
+        atlas,
+        kind: 'sprite',
+        ok: true,
+        steps: result.steps,
+        findings: result.findings,
+        exports: [],
+      };
+    }
     const exportInput = {
       name,
       imageRef: `${name}.png`,
@@ -482,9 +555,12 @@ export function runBuild(
  * absolute.
  *
  * @evidence docs/spec.md#build-manifest Reports the input, written files, and pack files relative to the manifest, like the paths in it.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked that relative reports preserve the sprite kind and resolve its image and single-frame atlas in the same way as sliced pieces.
  */
-export function relativeBuildReport(report: BuildReport, baseDir: string): BuildReport {
+export function relativeBuildReport<Piece extends BuildPieceReport>(
+  report: BuildReport<Piece>,
+  baseDir: string,
+): BuildReport<Piece> {
   const from = (path: string): string => {
     const relativePath = relative(baseDir, path);
     return relativePath === '' || isAbsolute(relativePath) ? path : relativePath;
@@ -526,6 +602,21 @@ function normalizePiece(
   });
 }
 
+function checkSpriteOptions(piece: BuildPiece): void {
+  const field = sliceOnlyPieceFields.find((key) => piece[key] !== undefined);
+  if (field !== undefined) {
+    throw new BuildManifestError(
+      `Piece "${pieceName(piece)}" is a sprite. "${field}" requires a sliced piece.`,
+    );
+  }
+  const target = piece.targets?.find((item) => item !== 'phaser');
+  if (target !== undefined) {
+    throw new BuildManifestError(
+      `Piece "${pieceName(piece)}" is a sprite. Target "${target}" requires a sliced piece.`,
+    );
+  }
+}
+
 /**
  * Compares each group's normalized pieces as states of one element, and with
  * `sharedInsets` normalizes them again with the group's shared insets,
@@ -538,7 +629,7 @@ function normalizePiece(
 export function checkGroups(
   manifest: BuildManifest,
   sources: readonly Raster[],
-  results: NormalizeResult[],
+  results: Array<NormalizeResult | ReturnType<typeof prepareRaster>>,
 ): BuildGroupReport[] {
   return (manifest.groups ?? []).map((group) => {
     const members = group.pieces.map((member) => {
@@ -548,6 +639,9 @@ export function checkGroups(
       const source = sources[index];
       if (piece === undefined || result === undefined || source === undefined) {
         throw new BuildManifestError(`Group "${group.name}" names unknown piece "${member}".`);
+      }
+      if (!('report' in result)) {
+        throw new BuildManifestError(`Group "${group.name}" requires sliced states. "${member}" is a sprite.`);
       }
       return { index, piece, result, source, name: member };
     });
@@ -642,7 +736,10 @@ export function checkGroups(
  * settings any piece used keep the pack check from refusing an accepted piece.
  */
 function packMatch(pieces: readonly BuildPiece[]): InspectOptions {
-  const options = pieces.map(pieceInspectOptions);
+  const options = pieces.filter((piece) => piece.kind !== 'sprite').map(pieceInspectOptions);
+  if (options.length === 0) {
+    return defaultInspectOptions;
+  }
   return {
     ...defaultInspectOptions,
     tolerance: Math.max(...options.map((option) => option.tolerance)),

@@ -787,7 +787,7 @@ const pack = define({
 
 const build = define({
   name: 'build',
-  description: 'Normalize, export, and pack every piece a manifest lists',
+  description: 'Build a single atlas from sliced UI pieces and plain sprites in a manifest',
   examples: `slicewright build ui.build.json
 slicewright build ui.build.json --watch`,
   args: {

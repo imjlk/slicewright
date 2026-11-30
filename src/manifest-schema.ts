@@ -1,6 +1,19 @@
 import typia from 'typia';
 
-import type { BuildManifest } from './build.js';
+import type { BuildManifest, BuildPiece } from './build.js';
+
+/** Settings that describe stretch regions or how to detect them. */
+export const sliceOnlyPieceFields = [
+  'keep',
+  'insets',
+  'padding',
+  'mode',
+  'regions',
+  'tile',
+  'tolerance',
+  'outlierRatio',
+  'noise',
+] as const satisfies readonly (keyof BuildPiece)[];
 
 /** Where the published build manifest schema can be fetched by URL. */
 export const buildManifestSchemaUrl = 'https://unpkg.com/slicewright/schema/build-manifest.schema.json';
@@ -21,20 +34,28 @@ export interface JsonSchema {
  * that names it in `$schema`. Published as `schema/build-manifest.schema.json`.
  *
  * @evidence docs/spec.md#build-manifest Generates the published JSON Schema from the same type that validates manifests, refusing unknown keys and allowing $schema.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the shared slice-only fields, Phaser target constraint, references and default behavior for an omitted kind.
  */
 export function buildManifestSchema(): JsonSchema {
   const unit = typia.json.schema<BuildManifest>();
   const defs = (unit.components.schemas ?? {}) as Record<string, unknown>;
-  const { BuildManifest: root, ...rest } = defs;
+  const { BuildManifest: root, BuildPiece: piece, ...rest } = defs;
+  const pieceSchema = {
+    ...(withDefs(piece) as JsonSchema),
+    if: { properties: { kind: { const: 'sprite' } }, required: ['kind'] },
+    then: {
+      properties: {
+        ...Object.fromEntries(sliceOnlyPieceFields.map((field) => [field, false])),
+        targets: { type: 'array', items: { const: 'phaser' } },
+      },
+    },
+  };
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: buildManifestSchemaUrl,
     title: 'slicewright build manifest',
     ...(withDefs(root) as JsonSchema),
-    $defs: Object.fromEntries(
-      Object.entries(rest).map(([name, schema]) => [name, withDefs(schema)]),
-    ) as Record<string, JsonSchema>,
+    $defs: { BuildPiece: pieceSchema, ...(withDefs(rest) as Record<string, JsonSchema>) },
   };
 }
 

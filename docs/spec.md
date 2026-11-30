@@ -640,9 +640,17 @@ writes the companion JSON atlas automatically.
 
 ## Build manifest
 
-A build manifest lists the pieces of a set in one JSON file so the whole set
-is rebuilt with one command: every piece is normalized, written with its
-one-frame atlas and any exports it asks for, and then all pieces are packed.
+A build manifest lists the pieces of a set in one JSON file. Each piece gets
+a PNG and a one-frame atlas before the pieces are packed into one atlas.
+Omitting `kind`, or giving `"kind": "slice"`, uses slice normalization and
+the requested target exports. A piece with `"kind": "sprite"`, such as a
+speech-bubble tail, keeps its full source canvas and every RGBA pixel by
+default. It can explicitly request `crop`, `width`, `height`, `scale`, and
+`filter` using the same image preparation as sliced pieces. Its frame in
+both atlases has no `scale9Borders` or slicewright data. The pack usage draws
+it with `this.add.image`, and packed CSS skips it. The sprite report identifies
+its kind and the preparation steps it took. Slice settings and slice state
+groups require sliced pieces. The per-piece target for a plain sprite is Phaser.
 The manifest's shape is validated before anything is read or written, with
 unknown keys refused so a misspelled setting is not ignored (a `$schema` key
 is allowed for editors and otherwise ignored), and so is what the
@@ -656,7 +664,7 @@ is a usage error. The package publishes the manifest's JSON Schema (draft
 2020-12) as `schema/build-manifest.schema.json`, generated from the same type
 that validates manifests. Paths in the manifest are relative to it; the pieces go to a
 `pieces` directory beside the packed PNG unless the manifest names another. A
-piece takes the same normalization settings as the normalize command. A build
+sliced piece takes the same normalization settings as the normalize command. A build
 refuses to write over any piece's input or the manifest, and refuses two
 outputs at one path (a piece named like the pack in the pack's directory),
 counting its own stylesheets when it writes them and every file a piece's
@@ -666,7 +674,7 @@ comparing real paths without letter case (a new file by its directory's real
 path, and a dangling symlink by where it points) and existing files by device
 and inode, so a hard link to an input is refused too, before it writes
 anything it can name ahead. The packed atlas is checked with the most lenient matching any
-piece used, since each piece already passed its own settings and packing
+sliced piece used, since each already passed its own settings and packing
 copies its pixels exactly, and its stylesheet findings are reported. When a
 piece fails its inspection or export, nothing is packed and the build fails;
 otherwise the build fails exactly when the pack fails. Watching builds once,
