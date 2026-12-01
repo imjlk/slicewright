@@ -696,6 +696,23 @@ watched both where the link is and where it points, a dangling one (a link at
 any component of its path) where it will point, and a watched directory replaced as a whole rebuilds and is
 watched anew.
 
+## Build target sizes
+
+Each build piece can list required display sizes in `targetSizes`, for example
+`["120x48", "48x32"]`. Each entry uses the `--target-size` syntax of two
+non-negative safe integers in pixels separated by `x` or `X`. An invalid
+entry is a manifest usage error. An omitted or empty list adds no requirements.
+
+The build checks every requested size against the final piece after crop,
+resize, stretch-span rebuilding and any group shared insets. Flexible axes
+keep their fixed segments and render at least one pixel. Fully fixed axes
+keep their prepared length. A plain sprite has two fixed axes. For a declared
+list, the piece report lists the requested and rendered sizes and whether
+each fits, in manifest order. Each mismatch adds a `size.target-mismatch`
+error naming the piece, requested size, rendered size and minimum display
+size. Any mismatch fails the build with exit code 1 and skips the packed
+outputs. Watching reads the sizes again when the manifest changes.
+
 ## Watching
 
 Build, inspect, and preview can watch their inputs: they run once, then again

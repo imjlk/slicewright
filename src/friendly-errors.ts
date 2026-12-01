@@ -2,6 +2,7 @@ import { isArgsValidationError, isCommandNotFoundError } from 'gunshi';
 import { isAbsolute, relative } from 'node:path';
 
 import { schemaAt, type JsonSchema } from './manifest-schema.js';
+import { displaySizePattern } from './raster.js';
 
 /**
  * The closest of `candidates` to a misspelled `input`, by edit distance
@@ -343,6 +344,9 @@ function literalChoices(expected: string): string[] | undefined {
 
 /** A schema node's type and limits in words, such as `a whole number, at least 1`. */
 function describeSchema(node: JsonSchema): string | undefined {
+  if (node['pattern'] === displaySizePattern) {
+    return 'a WIDTHxHEIGHT display size in whole non-negative pixels, for example "120x48"';
+  }
   const kinds: Readonly<Record<string, string>> = {
     integer: 'a whole number',
     number: 'a number',

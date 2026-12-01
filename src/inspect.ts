@@ -14,14 +14,15 @@ import {
 } from './detect.js';
 import {
   axisFromSpans,
+  checkTargetSize,
   contentLimits,
   flexibleSegments,
   layoutFromInsets,
   layoutShape,
   minimumLayoutSize,
-  renderedLayoutSize,
   type AxisLayout,
   type SliceLayout,
+  type TargetSizeCheck,
 } from './layout.js';
 import { multiRegionRemedy } from './multi-region.js';
 import { detectContentPadding, paddingProblem } from './padding.js';
@@ -103,7 +104,7 @@ export interface InspectReport {
   readonly contentPadding: SliceInsets | null;
   readonly contentPaddingSource: 'detected' | 'given';
   readonly minSize: { readonly width: number; readonly height: number };
-  readonly targetSize?: { readonly requested: Size; readonly rendered: Size; readonly fits: boolean };
+  readonly targetSize?: TargetSizeCheck;
   readonly contentBounds: Rect | null;
   /** Axes that tile, as given or detected from repeating edges. */
   readonly tile: TileAxes;
@@ -215,10 +216,8 @@ export function inspectRaster(
     contentPadding === null || paddingRejected ? layout : { ...layout, content: contentPadding };
   let targetSize: InspectReport['targetSize'];
   if (options.targetSize !== undefined) {
-    const requested = options.targetSize;
-    const rendered = renderedLayoutSize(layout, requested);
-    const fits = rendered.width === requested.width && rendered.height === requested.height;
-    targetSize = { requested, rendered, fits };
+    targetSize = checkTargetSize(layout, options.targetSize);
+    const { requested, rendered, fits } = targetSize;
     if (!fits) {
       findings.push({
         code: 'size.target-mismatch',

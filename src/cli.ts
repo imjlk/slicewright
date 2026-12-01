@@ -43,7 +43,7 @@ import { inspectAsepriteSlices, isAsepriteSheet } from './aseprite.js';
 import { decodePng, encodePng } from './png.js';
 import { relativeUrl, writeOutputFile } from './output-paths.js';
 import { buildPromptPlan, promptBackgrounds, uiKinds } from './prompt.js';
-import { cropRaster, type Raster } from './raster.js';
+import { cropRaster, parseDisplaySize, type Raster } from './raster.js';
 import {
   defaultPreviewMaxWidth,
   previewCellLabels,
@@ -1211,15 +1211,13 @@ function parseTargetSize(value: string | undefined): Pick<InspectOptions, 'targe
   if (value === undefined) {
     return {};
   }
-  const match = /^(\d+)x(\d+)$/i.exec(value);
-  const width = Number(match?.[1]);
-  const height = Number(match?.[2]);
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) {
+  const size = parseDisplaySize(value);
+  if (size === undefined) {
     throw new UsageError(
       '--target-size takes WIDTHxHEIGHT in whole non-negative pixels, for example 160x48.',
     );
   }
-  return { targetSize: { width, height } };
+  return { targetSize: size };
 }
 
 function previewOptions(values: {

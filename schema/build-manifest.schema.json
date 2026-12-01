@@ -183,6 +183,14 @@
             "type": "string"
           },
           "description": "Per-piece export targets. Plain sprites support Phaser."
+        },
+        "targetSizes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]+)[xX]([0-9]+)$"
+          },
+          "description": "Required display sizes in pixels, for example [\"120x48\", \"160x48\"]."
         }
       },
       "required": [

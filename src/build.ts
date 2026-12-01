@@ -14,6 +14,12 @@ import typia, { type tags } from 'typia';
 import { defaultInspectOptions, type Finding, type InspectOptions } from './inspect.js';
 import { compareSet } from './compare.js';
 import {
+  axisFromSpans,
+  checkTargetSize,
+  renderedLayoutSize,
+  type TargetSizeCheck,
+} from './layout.js';
+import {
   normalizeRaster,
   prepareRaster,
   type NormalizeResult,
@@ -23,7 +29,7 @@ import { buildPack, packedImagePathProblem, type PackFilesResult } from './pack-
 import { defaultPackOptions } from './pack.js';
 import { createSingleFrameAtlas } from './phaser.js';
 import { decodePng, encodePng } from './png.js';
-import type { Raster } from './raster.js';
+import { displaySizePattern, parseDisplaySize, type Raster, type Size } from './raster.js';
 import {
   didYouMean,
   friendlyManifestIssues,
@@ -63,6 +69,8 @@ export interface BuildPiece {
   readonly noise?: 'auto' | 'off';
   /** Per-piece export targets. Plain sprites support Phaser. */
   readonly targets?: readonly string[];
+  /** Required display sizes in pixels, for example ["120x48", "160x48"]. */
+  readonly targetSizes?: ReadonlyArray<string & tags.Pattern<typeof displaySizePattern>>;
 }
 
 /** States of one element that swap in place, checked together after normalizing. */
@@ -111,6 +119,7 @@ interface BuildPieceOutput {
   readonly ok: boolean;
   readonly steps: readonly NormalizeStep[];
   readonly findings: readonly Finding[];
+  readonly targetSizes?: readonly TargetSizeCheck[];
   readonly exports: ReadonlyArray<{
     readonly target: string;
     readonly ok: boolean;
@@ -266,6 +275,7 @@ export function readBuildManifest(json: unknown): BuildManifest {
   }
   manifest.pieces.forEach((piece, index) => {
     const label = names[index] ?? piece.input;
+    parsePieceTargetSizes(piece, index);
     if (piece.kind === 'sprite') {
       checkSpriteOptions(piece);
     }
@@ -299,6 +309,18 @@ export function readBuildManifest(json: unknown): BuildManifest {
   return manifest;
 }
 
+function parsePieceTargetSizes(piece: BuildPiece, index: number): Size[] | undefined {
+  return piece.targetSizes?.map((value, sizeIndex) => {
+    const size = parseDisplaySize(value);
+    if (size === undefined) {
+      throw new BuildManifestError(
+        `pieces[${index}].targetSizes[${sizeIndex}] must be WIDTHxHEIGHT in whole non-negative safe integers, for example 120x48.`,
+      );
+    }
+    return size;
+  });
+}
+
 /** Reads and validates a manifest file. */
 export function loadBuildManifest(path: string): BuildManifest {
   let json: unknown;
@@ -323,6 +345,8 @@ export function buildInputs(manifest: BuildManifest, manifestPath: string): stri
  *
  * @evidence docs/spec.md#build-manifest Packs prepared sprites and normalized slices into a single atlas, retaining both the plain frame and the sliced frames' metadata.
  * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the two preparation paths, one-frame atlas writes, and the shared pack input list.
+ * @evidence docs/spec.md#build-target-sizes Checks the final grouped slice or prepared sprite at every required size and gates packing on all the per-piece findings.
+ * @evidenceReview docs/spec.md#build-target-sizes #49e78ec Checked that the reports read the results after shared-inset normalization and that a size finding on either piece kind skips the pack.
  */
 export function runBuild<const Manifest extends BuildManifest>(
   manifest: Manifest,
@@ -337,6 +361,7 @@ export function runBuild(
   /** More files the build must never write over, such as the manifest itself. */
   protect: readonly string[] = [],
 ): BuildReport {
+  const requestedSizes = manifest.pieces.map(parsePieceTargetSizes);
   // A missing input is named by its place in the manifest, before anything is written.
   manifest.pieces.forEach((piece, index) => {
     if (!existsSync(resolve(baseDir, piece.input))) {
@@ -452,6 +477,7 @@ export function runBuild(
     if (result === undefined) {
       throw new Error(`Piece "${name}" was not prepared.`);
     }
+    const { findings: sizeFindings, ...sizeReport } = checkPieceTargetSizes(name, requestedSizes[index], result);
     const image = write(join(piecesDir, `${name}.png`), encodePng(result.raster));
     if (!('report' in result)) {
       const { width, height } = result.raster;
@@ -463,9 +489,10 @@ export function runBuild(
         image,
         atlas,
         kind: 'sprite',
-        ok: true,
+        ok: sizeFindings.length === 0,
         steps: result.steps,
-        findings: result.findings,
+        findings: [...result.findings, ...sizeFindings],
+        ...sizeReport,
         exports: [],
       };
     }
@@ -505,13 +532,14 @@ export function runBuild(
       input,
       image,
       atlas,
-      ok: report.ok && atlas !== undefined && exports.every((item) => item.ok),
+      ok: report.ok && atlas !== undefined && exports.every((item) => item.ok) && sizeFindings.length === 0,
       steps: result.steps,
       mode: report.mode,
       insets: report.insets,
       contentPadding: report.contentPadding,
       minSize: report.minSize,
-      findings: [...report.findings, ...phaser.findings],
+      findings: [...report.findings, ...phaser.findings, ...sizeFindings],
+      ...sizeReport,
       exports,
     };
   });
@@ -580,6 +608,36 @@ export function relativeBuildReport<Piece extends PieceReport>(
     pack: report.pack === null ? null : { ...report.pack, files: report.pack.files.map(from) },
     files: report.files.map(from),
   };
+}
+
+function checkPieceTargetSizes(
+  name: string,
+  requested: readonly Size[] | undefined,
+  result: NormalizeResult | ReturnType<typeof prepareRaster>,
+): { targetSizes?: readonly TargetSizeCheck[]; findings: Finding[] } {
+  const findings: Finding[] = [];
+  if (requested === undefined) {
+    return { findings };
+  }
+  const layout = 'report' in result
+    ? result.report.layout
+    : {
+        x: axisFromSpans(result.raster.width, []),
+        y: axisFromSpans(result.raster.height, []),
+      };
+  const targetSizes = requested.map((size) => checkTargetSize(layout, size));
+  const minSize = renderedLayoutSize(layout, { width: 0, height: 0 });
+  for (const { requested: size, rendered, fits } of targetSizes) {
+    if (!fits) {
+      findings.push({
+        code: 'size.target-mismatch',
+        severity: 'error',
+        message: `Piece "${name}" requests ${size.width}x${size.height} and renders at ${rendered.width}x${rendered.height}. Minimum display size is ${minSize.width}x${minSize.height}.`,
+        details: { piece: name, requested: size, rendered, minSize },
+      });
+    }
+  }
+  return { targetSizes, findings };
 }
 
 function normalizePiece(

@@ -161,7 +161,13 @@ the manifest. Sliced pieces take the `normalize` options (`width`, `height`,
   "css": true,
   "pieces": [
     { "input": "art/dialog.png", "width": 320 },
-    { "input": "art/button.png", "name": "button", "width": 160, "targets": ["css"] },
+    {
+      "input": "art/button.png",
+      "name": "button",
+      "width": 160,
+      "targets": ["css"],
+      "targetSizes": ["120x48", "160x48"]
+    },
     { "input": "art/bar.png", "width": 240, "mode": "three" },
     { "input": "art/bubble.png" },
     { "input": "art/bubble-tail.png", "kind": "sprite" }
@@ -173,6 +179,11 @@ The bubble body stretches as a nine-slice. Its tail keeps its original
 canvas and pixels, and the generated Phaser usage draws it with
 `this.add.image`. Sprites accept explicit `crop`, `width`, `height`, `scale`,
 and `filter` settings. Omitting `kind` uses slice normalization.
+
+Set `targetSizes` on a piece to check the display sizes your UI needs. If any
+size fails, the report names the piece and gives its requested, rendered and
+minimum sizes. The build exits with code 1 and skips packing. A three-slice
+bar keeps its fixed axis, and a plain sprite keeps both prepared dimensions.
 
 The package ships a JSON Schema for the manifest at
 `schema/build-manifest.schema.json` (also exported as

@@ -52,6 +52,12 @@ Sliced pieces (the default) take the `normalize` options in camel case:
 such as `["phaser", "css"]`). Repeat `"mode": "three"` for a bar here as on
 the command line.
 
+Use `"targetSizes": ["120x48", "160x48"]` on a piece to require exact display
+sizes. The build checks the prepared image and any shared insets. For a plain
+sprite, both dimensions must match its prepared canvas. A mismatch reports
+the piece name, requested size, rendered size and minimum display size in a
+`size.target-mismatch` finding. All sizes are checked before packing.
+
 ## Groups
 
 A group lists the states of one element that swap in place (normal, hover,
