@@ -51,7 +51,7 @@ async function messages(argv: string[], command: string | null = 'normalize'): P
 
 /**
  * @evidence docs/spec.md#error-messages Rewrites gunshi's missing-flag, missing-argument, choice, type, unknown-option, unknown-command, and unexpected-extra-argument errors into messages naming the fix, suggests close names by edit distance, and keeps other messages.
- * @evidenceReview docs/spec.md#error-messages #6be0420 Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#error-messages #8f0121f Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
  */
 export async function rewritesCliErrors(): Promise<void> {
   strictEqual(didYouMean('--tolerence', ['--out', '--tolerance']), '--tolerance');
@@ -139,7 +139,7 @@ async function realMessages(argv: string[]): Promise<string[]> {
 
 /**
  * @evidence docs/spec.md#error-messages Refuses an extra argument a command does not take, keeps any-number arguments on pack and compare, keeps the optional argument on commands, and still names a missing file when the arguments are the ones the command takes.
- * @evidenceReview docs/spec.md#error-messages #6be0420 Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#error-messages #8f0121f Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
  */
 export async function refusesExtraArguments(): Promise<void> {
   const help = 'Run `slicewright inspect --help` for the options.';
@@ -180,7 +180,7 @@ export async function refusesExtraArguments(): Promise<void> {
 
 /**
  * @evidence docs/spec.md#error-messages Reports every manifest problem at once with its path: an unknown key with the closest allowed key, a missing key, a value outside its choices, and other mismatches in words.
- * @evidenceReview docs/spec.md#error-messages #6be0420 Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#error-messages #8f0121f Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
  */
 export function explainsManifestErrors(): void {
   const problems = (json: unknown): string => {
@@ -240,7 +240,7 @@ void test('friendly manifest errors', explainsManifestErrors);
 
 /**
  * @evidence docs/spec.md#error-messages Names a missing input file instead of the system error, and explains a bad layout file with what it should be and its first problems in words.
- * @evidenceReview docs/spec.md#error-messages #6be0420 Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#error-messages #8f0121f Reread the section after the unexpected-extra-argument edit, checked this host against it, and ran pnpm test green.
  */
 export function explainsMissingFilesAndLayouts(): void {
   let missing: unknown;

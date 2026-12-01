@@ -126,11 +126,14 @@ for the version npx runs even where this skill lags behind.
    Corners must look identical in every cell and edges must not smear.
    Cells wrap into rows at `--max-width` (2048 px). An image viewer shrinks a
    large sheet until seams vanish, so look closer with `--cells guides,wide`
-   (any of `guides,source,min,wide,tall,double,target,diagnostics`; asking for
-   `diagnostics` when no finding marks a place is an error) and add `--zoom 3` or more
+   (any of `guides,source,min,wide,tall,double,target,diagnostics`; `target`
+   needs `--target-size`, and `diagnostics` is left out when no finding marks a
+   place, with the reason in the JSON) and add `--zoom 3` or more
    for small art such as bars and buttons; the printed `cells` give each
    cell's rectangle for cropping. Pass `--target-size 160x48` to `inspect` or
    `preview` to compare the requested display size with the rendered size.
+   `inspect` exits 1 on a mismatch; `preview` still writes the sheet, reports
+   the mismatch in JSON, and exits 0, so use `inspect` to gate a size check.
    With `--cells target`, the preview shows that size on its own.
    For a packed Phaser button, use `slicewright preview buttons.json --frame
    btn-hover --cells diagnostics --out hover.png` to see the problem on that

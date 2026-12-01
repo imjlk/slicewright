@@ -6,7 +6,7 @@ import { encode } from 'fast-png';
 
 import { defaultInspectOptions, inspectRaster } from '../src/inspect.js';
 import { layoutFromInsets, renderedLayoutSize } from '../src/layout.js';
-import { createSingleFrameAtlas, inspectAtlas } from '../src/phaser.js';
+import { createSingleFrameAtlas, inspectAtlas, missingAtlasFrameMessage } from '../src/phaser.js';
 import { decodePng, encodePng } from '../src/png.js';
 import { buildPromptPlan } from '../src/prompt.js';
 import { createRaster, pixelOffset } from '../src/raster.js';
@@ -117,7 +117,7 @@ export function convertsPngLayoutsToRgba(): void {
 
 /**
  * @evidence docs/spec.md#preview-sheet Renders the source size losslessly, keeps corners at larger sizes, tiles whole periods, and lays out the sheet cells.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Reviewed existing cell order, fixed sizing, zoom and limits alongside the separate target-size cases.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Reviewed existing cell order, fixed sizing, zoom and limits alongside the separate target-size cases.
  */
 export function rendersSlicesAndPreviewSheets(): void {
   const source = panel(40, 30);
@@ -410,7 +410,7 @@ export function plansGenerationPrompts(): void {
 
 /**
  * @evidence docs/spec.md#preview-sheet Compares reported sizes, rendered rasters and target cells for clamped, exact and fixed-axis requests.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Checked display size expectations for both axes, zoom, and oversized sheets.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked display sizes and that a mismatch finding includes minSize in its details and message.
  */
 export function checksTargetDisplaySizes(): void {
   const art = panel(40, 30);
@@ -426,7 +426,18 @@ export function checksTargetDisplaySizes(): void {
       inspectRaster(art, { ...defaultInspectOptions, layout, targetSize });
     const report = inspect(requested);
     deepStrictEqual(report.targetSize, { requested, rendered: expected, fits: false });
-    ok(report.findings.some((f) => f.code === 'size.target-mismatch' && f.severity === 'error'));
+    const mismatch = report.findings.find((f) => f.code === 'size.target-mismatch');
+    ok(mismatch?.severity === 'error');
+    deepStrictEqual(mismatch?.details, {
+      requested,
+      rendered: expected,
+      minSize: report.minSize,
+    });
+    ok(
+      mismatch?.message.includes(
+        `Minimum display size is ${report.minSize.width}x${report.minSize.height}.`,
+      ),
+    );
     const raster = renderLayout(art, layout, requested.width, requested.height);
     deepStrictEqual([raster.width, raster.height], [expected.width, expected.height]);
     const sheet = renderPreviewSheet(art, layout, {
@@ -453,9 +464,31 @@ export function checksTargetDisplaySizes(): void {
   );
 }
 
+/**
+ * @evidence docs/spec.md#atlas-frame-previews Names the missing frame and lists available names, truncated when the list is long.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Ran empty, unique, duplicate, and 12-name lists against the expected messages, including the eight-name cap.
+ */
+export function listsMissingAtlasFrames(): void {
+  strictEqual(missingAtlasFrameMessage('gone', []), 'Frame "gone" is not in the atlas.');
+  strictEqual(
+    missingAtlasFrameMessage('gone', ['tail', 'meter']),
+    'Frame "gone" is not in the atlas. Available: tail, meter.',
+  );
+  strictEqual(
+    missingAtlasFrameMessage('gone', ['a', 'a', 'b']),
+    'Frame "gone" is not in the atlas. Available: a, b.',
+  );
+  const names = Array.from({ length: 12 }, (_, index) => `f${index + 1}`);
+  strictEqual(
+    missingAtlasFrameMessage('gone', names),
+    'Frame "gone" is not in the atlas. Available: f1, f2, f3, f4, f5, f6, f7, f8, and 4 more.',
+  );
+}
+
 void test('PNG input', convertsPngLayoutsToRgba);
 void test('rendering and preview sheets', rendersSlicesAndPreviewSheets);
 void test('target display sizes', checksTargetDisplaySizes);
 void test('Phaser scale9Borders', convertsToPhaserBorders);
 void test('atlas frames', checksAtlasFrames);
+void test('missing atlas frames', listsMissingAtlasFrames);
 void test('generation prompts', plansGenerationPrompts);

@@ -34,11 +34,18 @@ export interface PreviewCell extends Rect {
   readonly label: PreviewCellLabel;
 }
 
+export interface OmittedPreviewCell {
+  readonly label: PreviewCellLabel;
+  readonly reason: string;
+}
+
 export interface PreviewSheet {
   readonly raster: Raster;
   readonly cells: readonly PreviewCell[];
   /** What the diagnostics cell marks; empty when it has nothing to show. */
   readonly markers: readonly DiagnosticMarker[];
+  /** Requested cells left out of the sheet, with the reason for each. */
+  readonly omitted: readonly OmittedPreviewCell[];
 }
 
 export interface PreviewOptions {
@@ -97,7 +104,7 @@ export function renderSlices(
  * flexible keeps its source length.
  *
  * @evidence docs/spec.md#preview-sheet Keeps fixed segments unscaled, shares the rest among flexible segments, and tiles whole tiles with nearest sampling.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Checked that actual dimensions drive axis mapping while fixed sections, tile counts, and nearest sampling keep their prior behavior.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Checked that actual dimensions drive axis mapping while fixed sections, tile counts, and nearest sampling keep their prior behavior.
  * @evidence docs/spec.md#slice-layouts Renders any number of fixed, stretched, and tiled segments per axis.
  * @evidenceReview docs/spec.md#slice-layouts #fc52f65 Checked this code against the section line by line and ran describesSliceLayouts green with pnpm test.
  */
@@ -133,8 +140,8 @@ export function renderLayout(
  * would resize them are left out. The caller can choose cells and zoom every
  * cell by a whole number with nearest sampling.
  *
- * @evidence docs/spec.md#preview-sheet Builds the guides, source, minimum, wide, tall, and doubled cells, lets the caller pick and zoom them, and wraps rows at the maximum width.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Traced target cell sizing through selection, zoom, preflight and rendering, including a request smaller than the fixed segments.
+ * @evidence docs/spec.md#preview-sheet Builds the guides, source, minimum, wide, tall, and doubled cells, lets the caller pick and zoom them, wraps rows at the maximum width, and omits a requested diagnostics cell when no finding marks a place.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked cell selection after a requested diagnostics cell with no markers is omitted instead of failing the sheet.
  */
 export function renderPreviewSheet(
   source: Raster,
@@ -188,20 +195,34 @@ export function renderPreviewSheet(
 
   const requested = options.cells ?? previewCellLabels.filter((label) => available.has(label));
   const unavailable = requested.filter((label) => !available.has(label));
-  if (unavailable.length > 0) {
-    const reasons = unavailable.map((label) => {
+  const omitted: OmittedPreviewCell[] = [];
+  const missing = unavailable.filter((label) => {
+    if (label !== 'diagnostics') {
+      return true;
+    }
+    omitted.push({
+      label,
+      reason: 'no finding marks a place in this image',
+    });
+    return false;
+  });
+  if (missing.length > 0) {
+    const reasons = missing.map((label) => {
       if (label === 'target') {
         return 'The target cell needs a target size (--target-size WIDTHxHEIGHT).';
       }
-      return label === 'diagnostics'
-        ? 'There is no diagnostics cell: no finding marks a place in this image.'
-        : `There is no ${label} cell: this layout's ${label === 'wide' ? 'width' : 'height'} does not resize.`;
+      return `There is no ${label} cell: this layout's ${label === 'wide' ? 'width' : 'height'} does not resize.`;
     });
     throw new RangeError(
-      `${reasons.join(' ')} Leave ${unavailable.length === 1 ? 'it' : 'them'} out of the cells.`,
+      `${reasons.join(' ')} Leave ${missing.length === 1 ? 'it' : 'them'} out of the cells.`,
     );
   }
-  const labels = previewCellLabels.filter((label) => requested.includes(label));
+  let labels = previewCellLabels.filter(
+    (label) => requested.includes(label) && available.has(label),
+  );
+  if (labels.length === 0 && omitted.length > 0) {
+    labels = previewCellLabels.filter((label) => available.has(label));
+  }
   if (labels.length === 0) {
     throw new RangeError('A preview sheet needs at least one cell.');
   }
@@ -247,7 +268,7 @@ export function renderPreviewSheet(
           : renderLayout(source, layout, width, height);
     composite(sheet, zoomRaster(raster, zoom), cell.x, cell.y);
   }
-  return { raster: sheet, cells, markers };
+  return { raster: sheet, cells, markers, omitted };
 }
 
 /** Scales a raster up by a whole number, repeating each pixel. */

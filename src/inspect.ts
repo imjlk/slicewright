@@ -142,8 +142,8 @@ const spillReach = 2;
  * Detects or verifies a slice layout and reports what would break when the
  * image is stretched.
  *
- * @evidence docs/spec.md#preview-sheet Reports requested and rendered display dimensions and fails inspection when they differ.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Traced an optional target through layout resolution, the mismatch finding, and the report's error status.
+ * @evidence docs/spec.md#preview-sheet Reports requested and rendered display dimensions, includes minSize on a mismatch finding, and fails inspection when they differ.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked the mismatch finding after adding minSize to its details and message.
  */
 export function inspectRaster(
   raster: Raster,
@@ -214,6 +214,7 @@ export function inspectRaster(
   const paddingRejected = findings.some((finding) => finding.code === 'padding.invalid');
   const finalLayout: SliceLayout =
     contentPadding === null || paddingRejected ? layout : { ...layout, content: contentPadding };
+  const minSize = minimumLayoutSize(layout);
   let targetSize: InspectReport['targetSize'];
   if (options.targetSize !== undefined) {
     targetSize = checkTargetSize(layout, options.targetSize);
@@ -222,8 +223,8 @@ export function inspectRaster(
       findings.push({
         code: 'size.target-mismatch',
         severity: 'error',
-        message: `Requested ${requested.width}x${requested.height}, but the layout renders at ${rendered.width}x${rendered.height}. Check the fixed segments or normalize at the intended display size.`,
-        details: { requested, rendered },
+        message: `Requested ${requested.width}x${requested.height}, but the layout renders at ${rendered.width}x${rendered.height}. Minimum display size is ${minSize.width}x${minSize.height}. Check the fixed segments or normalize at the intended display size.`,
+        details: { requested, rendered, minSize },
       });
     }
   }
@@ -240,7 +241,7 @@ export function inspectRaster(
     layout: finalLayout,
     contentPadding,
     contentPaddingSource: givenContent === undefined ? 'detected' : 'given',
-    minSize: minimumLayoutSize(layout),
+    minSize,
     ...(targetSize === undefined ? {} : { targetSize }),
     contentBounds: bounds ?? null,
     tile,

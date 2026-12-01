@@ -417,10 +417,12 @@ cross the maximum width (2048 px by default); a cell wider than that sits alone
 in its row. The caller can choose cells, which keep this order, and zoom every
 cell by a whole number from 1 to 8, repeating each pixel, so small art stays
 inspectable in an image viewer. Asking for a cell the layout cannot show (wide
-when the width never resizes, tall when the height never does, diagnostics
-when no finding marks a place) is an error saying why each is missing, and
-so is a sheet over 16384 px on a side or 64 megapixels, which is refused before
-anything renders. Rendering samples the nearest source pixel. Fixed
+when the width never resizes, or tall when the height never does) is an error
+saying why each is missing, and so is a sheet over 16384 px on a side or 64
+megapixels, which is refused before anything renders. Asking for a diagnostics
+cell when no finding marks a place leaves that cell out, writes the rest of
+the sheet (the default cells, when diagnostics was the only cell requested),
+and reports the omission and its reason on the preview report. Rendering samples the nearest source pixel. Fixed
 segments keep their size and the flexible segments share the rest in proportion
 to their source size. A tiled segment repeats a whole number of tiles, the
 segment length divided by the source length rounded down and at least one, each
@@ -433,8 +435,10 @@ unzoomed pixels. Each dimension must be a non-negative safe integer. Both
 reports include `targetSize` with `requested`, `rendered`, and `fits`. A fixed
 axis keeps its source length, and a flexible axis needs at least its fixed
 segments and one pixel overall. A mismatch produces a `size.target-mismatch`
-error. Inspect returns 1 for this finding; preview still writes the sheet
-and reports the mismatch. With a target size, the default sheet also includes
+error. The finding's details include `requested`, `rendered`, and `minSize`.
+Inspect returns 1 for this finding, so it is the command that gates a size
+check. Preview still writes the sheet, reports the mismatch in its JSON, and
+exits 0. With a target size, the default sheet also includes
 a `target` cell at the rendered size before diagnostics. An explicit cell list
 can select or omit it. Asking for the target cell without a target size is a
 usage error. The usual zoom and sheet limits apply.
@@ -453,7 +457,8 @@ using the same options as a PNG preview.
 The JSON report identifies the atlas, texture and frame. A renderable frame
 with inspection findings still produces a preview. A missing or ambiguous
 frame, rotation or trimming, or invalid frame geometry is an input error
-before writing a sheet. The preview protects the atlas, texture and supplied
+before writing a sheet. A missing frame names the requested frame and lists
+the atlas's frame names, truncated when the list is long. The preview protects the atlas, texture and supplied
 layout from being overwritten by the output. Watching follows the atlas, its
 current texture and any supplied layout across edits, including a change to
 `meta.image`.
@@ -469,7 +474,10 @@ finding drawn in red, and the partly transparent pixels (alpha above 0 and
 below 224) inside the affected area of an `alpha.interior` finding in yellow.
 For a band alone, the excluded center stays unmarked. Each marker is drawn
 over the ones before it. Without such a finding the cell does not
-exist, so asking for it is an error. The preview command passes its
+exist. Asking for it then leaves the cell out rather than failing: the
+sheet is still written, and the preview report lists the omitted cell and
+why. When diagnostics was the only requested cell, the sheet uses the default
+cells instead. The preview command passes its
 inspection findings and lists each marker's code, kind, and count.
 
 ## Phaser scale9Borders
@@ -729,7 +737,9 @@ keep their prepared length. A plain sprite has two fixed axes. For a declared
 list, the piece report lists the requested and rendered sizes and whether
 each fits, in manifest order. Each mismatch adds a `size.target-mismatch`
 error naming the piece, requested size, rendered size and minimum display
-size. Any mismatch fails the build with exit code 1 and skips the packed
+size. A mismatch on a `kind: "sprite"` piece also says the sprite keeps its
+prepared size unless the piece sets `width`, `height`, or `scale`. Any
+mismatch fails the build with exit code 1 and skips the packed
 outputs. Watching reads the sizes again when the manifest changes.
 
 ## Watching
@@ -845,7 +855,8 @@ arguments (`pack`, `compare`) keeps them, and `complete` still names a
 missing, unknown, or extra shell itself. A name counts as a typo of
 another within an edit distance of a third of the longer name (at least one
 edit), where swapping two neighboring letters is one edit, ignoring letter
-case. A build manifest reports every problem at once, each with its path:
+case. A `--cells` value that is not a known cell name is refused the same
+way, with the closest cell name when the value looks like a typo. A build manifest reports every problem at once, each with its path:
 an unknown key with the closest allowed key at that place and the list of
 allowed keys, a missing required key, a value outside its choices with the
 choices, and any other mismatch with the expected type in words. A layout file
