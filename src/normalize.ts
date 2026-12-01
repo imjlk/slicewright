@@ -14,13 +14,7 @@ import {
   type Raster,
   type Rect,
 } from './raster.js';
-import {
-  layoutFromInsets,
-  minimumLayoutSize,
-  type AxisLayout,
-  type Segment,
-  type SliceLayout,
-} from './layout.js';
+import { layoutFromInsets, type AxisLayout, type Segment, type SliceLayout } from './layout.js';
 import { renderLayout } from './render.js';
 import { resizeRaster, targetSize, type ResizeFilter } from './resize.js';
 import { insetsToScale9Borders, type SliceInsets } from './slices.js';
@@ -189,6 +183,7 @@ export function normalizeRaster(
   }
   // The layout was verified on the full image; re-detecting on the rebuilt one
   // would judge mostly-corner pixels against the full image's noise floor.
+  // Rebuilding shortens only stretch segments, so the display minimum stays the same.
   const { width, height } = rebuilt.raster;
   if (report.mode === 'multi') {
     // Several spans per axis: the rebuilt layout is the only description of them.
@@ -201,7 +196,6 @@ export function normalizeRaster(
         height,
         scale9Borders: insetsToScale9Borders(report.insets, width, height),
         layout: rebuilt.layout,
-        minSize: minimumLayoutSize({ x: rebuilt.layout.x, y: rebuilt.layout.y }),
         contentBounds: contentBounds(rebuilt.raster) ?? null,
         findings: [...report.findings, ...findings],
       },
@@ -220,12 +214,6 @@ export function normalizeRaster(
         tile: report.tile,
         ...(report.layout.content === undefined ? {} : { content: report.layout.content }),
       }),
-      minSize: minimumLayoutSize(
-        layoutFromInsets(report.insets, width, height, {
-          shape: report.mode,
-          tile: report.tile,
-        }),
-      ),
       contentBounds: contentBounds(rebuilt.raster) ?? null,
       findings: [...report.findings, ...findings],
     },

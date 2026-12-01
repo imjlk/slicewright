@@ -676,7 +676,7 @@ export function publishesManifestSchema(): void {
 
 /**
  * @evidence docs/spec.md#build-target-sizes Checks every requested size on a real button, a fixed-height bar and a resized sprite, including the error fields and skipped pack.
- * @evidenceReview docs/spec.md#build-target-sizes #87d8f11 Rechecked per-piece findings and that a sprite mismatch message names the prepared-size rule.
+ * @evidenceReview docs/spec.md#build-target-sizes #17876e0 Checked the resized tail's matching and mismatching targets and the display minimum after rebuilding a fully flexible width.
  */
 export function checksBuildTargetSizes(): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-sizes-'));
@@ -718,7 +718,7 @@ export function checksBuildTargetSizes(): void {
         pieces: [
           { ...button, targetSizes: ['120x48', '48x32', '90x32'] },
           { ...bar, targetSizes: ['80x20'] },
-          { ...tail, targetSizes: ['114x93'] },
+          { ...tail, targetSizes: ['57x46', '114x93'] },
         ],
       }),
       dir,
@@ -735,6 +735,10 @@ export function checksBuildTargetSizes(): void {
     deepStrictEqual(
       failed.pieces[0]?.targetSizes?.map((size) => size.fits),
       [true, false, false],
+    );
+    deepStrictEqual(
+      failed.pieces[2]?.targetSizes?.map((size) => size.fits),
+      [true, false],
     );
     const findings = failed.pieces.flatMap((piece) =>
       piece.findings.filter((finding) => finding.code === 'size.target-mismatch'),
@@ -772,7 +776,7 @@ export function checksBuildTargetSizes(): void {
     const tailMismatch = findings.find((finding) => finding.details?.['piece'] === 'bubble-tail');
     ok(
       tailMismatch?.message.includes(
-        'Piece "bubble-tail" requests 114x93 and renders at 57x46. Minimum display size is 57x46. A sprite keeps its prepared size unless the piece sets width, height, or scale.',
+        'Piece "bubble-tail" requests 114x93 and renders at 57x46. Minimum display size is 57x46. Every targetSizes entry for a sprite must match its one prepared size.',
       ),
       tailMismatch?.message,
     );
@@ -846,13 +850,15 @@ void test('build checks the resolved shared insets and the smallest renderable p
     ok(empty.ok);
     deepStrictEqual(empty.pieces[0]?.targetSizes, []);
     const zero = runBuild(
-      { out: 'zero/ui.png', pieces: [{ ...solidPiece, targetSizes: ['0x0'] }] },
+      { out: 'zero/ui.png', pieces: [{ ...solidPiece, keep: 2, targetSizes: ['0x0'] }] },
       dir,
     );
     const mismatch = zero.pieces[0]?.findings.find(
       (finding) => finding.code === 'size.target-mismatch',
     );
     deepStrictEqual(mismatch?.details?.['minSize'], { width: 1, height: 8 });
+    ok(zero.pieces[0]?.steps.some((step) => step.step === 'rebuild'));
+    deepStrictEqual(zero.pieces[0]?.minSize, { width: 1, height: 8 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

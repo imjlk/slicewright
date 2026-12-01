@@ -54,11 +54,10 @@ the command line.
 
 Use `"targetSizes": ["120x48", "160x48"]` on a piece to require exact display
 sizes. The build checks the prepared image and any shared insets. For a plain
-sprite, both dimensions must match its prepared canvas: a sprite keeps that
-size unless the piece sets `width`, `height`, or `scale`. A mismatch reports
-the piece name, requested size, rendered size and minimum display size in a
-`size.target-mismatch` finding, and a sprite mismatch also explains that it
-keeps its prepared size. All sizes are checked before packing.
+sprite, every entry must match the one prepared canvas size. Use `width`,
+`height`, or `scale` to change that size during preparation. A mismatch
+reports the piece name, requested size, rendered size and minimum display
+size in a `size.target-mismatch` finding. All sizes are checked before packing.
 
 ## Groups
 

@@ -157,8 +157,8 @@ export function layoutInsets(layout: SliceLayout): SliceInsets | undefined {
 }
 
 /**
- * Smallest size the layout renders at: the fixed segments, or the whole axis
- * when nothing on it is flexible.
+ * Sum of fixed segment lengths on each axis. A fully flexible axis contributes zero.
+ * Use renderedLayoutSize for actual raster dimensions.
  *
  * @evidence docs/spec.md#slice-layouts Sums the fixed segments per axis, keeping a fully fixed axis whole.
  * @evidenceReview docs/spec.md#slice-layouts #fc52f65 Checked this code against the section line by line and ran describesSliceLayouts green with pnpm test.
@@ -175,7 +175,7 @@ export function minimumLayoutSize(layout: SliceLayout): { width: number; height:
  * Resolves a requested display size without allocating a raster.
  *
  * @evidence docs/spec.md#preview-sheet Computes the actual size from the fixed segments and fully fixed axes before a preview allocates pixels.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Compared the resolved sizes for fixed, flexible and zero-minimum axes with the axis-mapping rules.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Checked that a zero request preserves fixed axes and gives fully flexible axes a renderable one-pixel minimum.
  */
 export function renderedLayoutSize(layout: SliceLayout, requested: Size): Size {
   const minimum = minimumLayoutSize(layout);

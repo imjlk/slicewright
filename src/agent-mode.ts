@@ -26,7 +26,7 @@ export interface AgentMode {
  * leaves the detection (including `AI_AGENT=<name>`) in charge.
  *
  * @evidence docs/spec.md#agent-mode Decides agent mode from gunshi's detected profile, with SLICEWRIGHT_AGENT=1/true and 0/false overriding it either way.
- * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked both environment overrides and the fallback to the detected profile against the revised agent-mode section.
+ * @evidenceReview docs/spec.md#agent-mode #148964e Checked that both environment overrides select the help mode independently of command examples.
  */
 export function agentMode(
   detected: DetectedAgent,
@@ -101,7 +101,7 @@ function outputNote(program: HelpProgram, commandName?: string): string {
  * command, then its examples. No color, banner, or `-h`/`-v` rows.
  *
  * @evidence docs/spec.md#agent-mode Renders the concise agent help from the definitions: a line per command, or usage, a line per argument and option with type, default, choices, and --[no-] form, then examples, all without ANSI codes.
- * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked top-level output formats against the declared command overrides and the per-command footer against its own exit codes.
+ * @evidenceReview docs/spec.md#agent-mode #148964e Traced the build manifest from the command definition into the concise examples and checked the exit-code footer.
  */
 export function conciseHelp(program: HelpProgram, commandName?: string): string {
   const command =
@@ -162,7 +162,7 @@ export function conciseHelp(program: HelpProgram, commandName?: string): string 
  * `text` without ANSI escape codes, for output an agent reads.
  *
  * @evidence docs/spec.md#agent-mode Strips ANSI escape codes from help and stderr messages in agent mode.
- * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked that both forms of concise help pass through ANSI stripping.
+ * @evidenceReview docs/spec.md#agent-mode #148964e Checked that concise help still strips terminal formatting while keeping printable manifest lines.
  */
 export function plain(text: string): string {
   return stripVTControlCharacters(text);
@@ -198,7 +198,7 @@ function positionalRequired(arg: HelpArg): boolean {
   return arg.default === undefined || arg.default === null;
 }
 
-/** Example command lines; `#` comments are dropped. */
+/** Example commands and their explanatory comments, as shown in help. */
 function exampleLines(examples: unknown): string[] {
   if (typeof examples !== 'string') {
     return [];
@@ -206,5 +206,5 @@ function exampleLines(examples: unknown): string[] {
   return examples
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith('#'));
+    .filter((line) => line.length > 0);
 }
