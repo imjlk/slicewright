@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { diagnosticMarkers, renderDiagnostics } from '../src/diagnostics.js';
+import type { PreviewSheet } from '../src/index.js';
 import type { Finding } from '../src/inspect.js';
 import { layoutFromInsets } from '../src/layout.js';
 import { createRaster, pixelOffset } from '../src/raster.js';
@@ -10,6 +11,8 @@ import { renderPreviewSheet } from '../src/render.js';
 /**
  * @evidence docs/spec.md#preview-diagnostics Marks nonuniform pairs, seam ends, and interior alpha pixels, adds the cell only when something is marked, and omits it with a reason when it is requested but nothing is marked.
  * @evidenceReview docs/spec.md#preview-diagnostics #29600a0 Rechecked markers and that requesting diagnostics with no marked finding omits the cell, writes the rest of the sheet, and reports the reason.
+ * @evidence docs/spec.md#preview-sheet Checks legacy sheet construction, rendered omissions, and repeated cell names.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Checked the typed legacy fixture and the rendered and omitted cell lists for repeated requests.
  */
 export function drawsDiagnostics(): void {
   const source = createRaster(12, 10);
@@ -63,6 +66,13 @@ export function drawsDiagnostics(): void {
 
   const layout = layoutFromInsets({ left: 2, right: 2, top: 2, bottom: 2 }, 12, 10);
   const sheet = renderPreviewSheet(source, layout, { findings });
+  const legacySheet: PreviewSheet = {
+    raster: sheet.raster,
+    cells: sheet.cells,
+    markers: sheet.markers,
+  };
+  strictEqual(legacySheet.omitted, undefined);
+  strictEqual(sheet.omitted.length, 0);
   strictEqual(sheet.cells.at(-1)?.label, 'diagnostics');
   strictEqual(sheet.markers.length, 3);
   ok(!renderPreviewSheet(source, layout).cells.some((cell) => cell.label === 'diagnostics'));
@@ -72,7 +82,9 @@ export function drawsDiagnostics(): void {
   deepStrictEqual(withoutMarks.omitted, [
     { label: 'diagnostics', reason: 'no finding marks a place in this image' },
   ]);
-  const sourceOnly = renderPreviewSheet(source, layout, { cells: ['source', 'diagnostics'] });
+  const sourceOnly = renderPreviewSheet(source, layout, {
+    cells: ['diagnostics', 'source', 'source', 'diagnostics'],
+  });
   deepStrictEqual(
     sourceOnly.cells.map((cell) => cell.label),
     ['source'],

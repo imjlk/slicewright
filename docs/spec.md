@@ -422,7 +422,11 @@ saying why each is missing, and so is a sheet over 16384 px on a side or 64
 megapixels, which is refused before anything renders. Asking for a diagnostics
 cell when no finding marks a place leaves that cell out, writes the rest of
 the sheet (the default cells, when diagnostics was the only cell requested),
-and reports the omission and its reason on the preview report. Rendering samples the nearest source pixel. Fixed
+and reports the omission and its reason. Repeating a cell name selects or
+omits it only once. Callers can construct a `PreviewSheet` with just its raster,
+cells, and markers. `renderPreviewSheet` always supplies an `omitted` array,
+including an empty array when it renders all requested cells.
+Rendering samples the nearest source pixel. Fixed
 segments keep their size and the flexible segments share the rest in proportion
 to their source size. A tiled segment repeats a whole number of tiles, the
 segment length divided by the source length rounded down and at least one, each
@@ -436,6 +440,8 @@ reports include `targetSize` with `requested`, `rendered`, and `fits`. A fixed
 axis keeps its source length, and a flexible axis needs at least its fixed
 segments and one pixel overall. A mismatch produces a `size.target-mismatch`
 error. The finding's details include `requested`, `rendered`, and `minSize`.
+The report and the finding both give the smallest renderable display size in
+`minSize`, including one pixel on an axis with no fixed segments.
 Inspect returns 1 for this finding, so it is the command that gates a size
 check. Preview still writes the sheet, reports the mismatch in its JSON, and
 exits 0. With a target size, the default sheet also includes
@@ -458,7 +464,9 @@ The JSON report identifies the atlas, texture and frame. A renderable frame
 with inspection findings still produces a preview. A missing or ambiguous
 frame, rotation or trimming, or invalid frame geometry is an input error
 before writing a sheet. A missing frame names the requested frame and lists
-the atlas's frame names, truncated when the list is long. The preview protects the atlas, texture and supplied
+up to eight distinct available names in atlas order. If more names exist,
+the message gives the number left out. Names in frame errors are individually quoted and
+control characters are escaped. The preview protects the atlas, texture and supplied
 layout from being overwritten by the output. Watching follows the atlas, its
 current texture and any supplied layout across edits, including a change to
 `meta.image`.
@@ -737,8 +745,9 @@ keep their prepared length. A plain sprite has two fixed axes. For a declared
 list, the piece report lists the requested and rendered sizes and whether
 each fits, in manifest order. Each mismatch adds a `size.target-mismatch`
 error naming the piece, requested size, rendered size and minimum display
-size. A mismatch on a `kind: "sprite"` piece also says the sprite keeps its
-prepared size unless the piece sets `width`, `height`, or `scale`. Any
+size. A mismatch on a `kind: "sprite"` piece explains that every target must
+match its one prepared size. `width`, `height`, or `scale` can change that size
+during preparation. Any
 mismatch fails the build with exit code 1 and skips the packed
 outputs. Watching reads the sizes again when the manifest changes.
 
@@ -969,9 +978,10 @@ with exit codes 0, 1, and 2. A
 command's help is its description, a usage line, one line per positional
 argument, one line per option with its value type or enum choices, whether it is
 required (by the parser or by the command itself, as for `prompt --kind`), its
-default, and `--[no-]<key>` for a negatable flag, then its example command lines
-and the note with only the exit codes that command can end with; it has no
-banner and no `-h`/`-v` rows. The command list and command help include
+default, and `--[no-]<key>` for a negatable flag, then its examples, including
+their explanatory comments and the sample JSON manifest in `build --help`.
+The closing note lists the exit codes that command can end with. Agent help
+omits the banner and the `-h`/`-v` rows. The command list and command help include
 `complete`, whose note says its stdout is the completion script. Help and
 error messages on stderr carry no ANSI escape codes in agent mode. Command
 output, the JSON on stdout, and exit codes are the same in both modes.

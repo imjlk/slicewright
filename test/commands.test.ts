@@ -182,7 +182,7 @@ export async function catalogMatchesDefinitions(): Promise<void> {
 }
 /**
  * @evidence docs/spec.md#preview-sheet Exercises both command entry points on the generated enamel panel and checks target selection, geometry, and invalid requests.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked the enamel report, minSize on the inspect finding, a --cells typo suggestion, and that a clean --cells diagnostics preview still writes a sheet.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Checked the target mismatch on the enamel panel and one reported omission when the clean sheet requests diagnostics twice.
  * @evidence docs/spec.md#atlas-packing Verifies a JSON output name fails before any companion files are written.
  * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Checked the default texture name case and the list of files after rejection.
  * @evidence docs/spec.md#error-messages Suggests the closest --cells name when a cell looks like a typo.
@@ -266,7 +266,7 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
     const cleanSheet = join(dir, 'clean-diag.png');
     process.exitCode = 0;
     const omitted = JSON.parse(
-      await stdoutOf(['preview', clean, '--cells', 'diagnostics', '--out', cleanSheet]),
+      await stdoutOf(['preview', clean, '--cells', 'diagnostics,diagnostics', '--out', cleanSheet]),
     );
     strictEqual(process.exitCode, 0);
     ok(existsSync(cleanSheet));
@@ -283,7 +283,7 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
 
 /**
  * @evidence docs/spec.md#atlas-frame-previews Verifies the CLI's sheet against an independently cropped real hover frame and checks selection, geometry and input protection.
- * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Rechecked the hover frame sheet and that a missing frame lists the atlas's available names.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #683bd26 Checked the real hover frame's pixels and the quoted available names in the missing-frame error.
  */
 export async function previewsAtlasFrames(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-frame-preview-'));
@@ -391,7 +391,10 @@ export async function previewsAtlasFrames(): Promise<void> {
       /would overwrite/,
     );
     const lastSheet = readFileSync(out);
-    await rejects(select('HOVER'), /Frame "HOVER" is not in the atlas\. Available: tail, meter\./);
+    await rejects(
+      select('HOVER'),
+      /Frame "HOVER" is not in the atlas\. Available: "tail", "meter"\./,
+    );
     for (const [change, reason] of [
       [{ rotated: true }, /rotated/],
       [{ trimmed: true }, /trimmed/],

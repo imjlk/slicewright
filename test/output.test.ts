@@ -117,7 +117,7 @@ export function convertsPngLayoutsToRgba(): void {
 
 /**
  * @evidence docs/spec.md#preview-sheet Renders the source size losslessly, keeps corners at larger sizes, tiles whole periods, and lays out the sheet cells.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Reviewed existing cell order, fixed sizing, zoom and limits alongside the separate target-size cases.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Checked cell ordering, dimensions, zoom and sheet limits against the renderable minimum.
  */
 export function rendersSlicesAndPreviewSheets(): void {
   const source = panel(40, 30);
@@ -410,7 +410,7 @@ export function plansGenerationPrompts(): void {
 
 /**
  * @evidence docs/spec.md#preview-sheet Compares reported sizes, rendered rasters and target cells for clamped, exact and fixed-axis requests.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked display sizes and that a mismatch finding includes minSize in its details and message.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Checked the report, finding and actual size for a layout with no fixed pixels on either axis.
  */
 export function checksTargetDisplaySizes(): void {
   const art = panel(40, 30);
@@ -455,7 +455,14 @@ export function checksTargetDisplaySizes(): void {
     });
   }
   const layout = layoutFromInsets({ left: 0, right: 0, top: 0, bottom: 0 }, 40, 30);
-  deepStrictEqual(renderedLayoutSize(layout, { width: 0, height: 0 }), { width: 1, height: 1 });
+  const zero = { width: 0, height: 0 };
+  const minimum = { width: 1, height: 1 };
+  deepStrictEqual(renderedLayoutSize(layout, zero), minimum);
+  const report = inspectRaster(art, { ...defaultInspectOptions, layout, targetSize: zero });
+  const mismatch = report.findings.find((finding) => finding.code === 'size.target-mismatch');
+  deepStrictEqual(report.minSize, minimum);
+  deepStrictEqual(mismatch?.details, { requested: zero, rendered: minimum, minSize: minimum });
+  ok(mismatch?.message.includes('Minimum display size is 1x1.'));
   throws(() => renderedLayoutSize(layout, { width: -1, height: 10 }), RangeError);
   throws(() => renderPreviewSheet(art, layout, { cells: ['target'] }), /target-size/);
   throws(
@@ -466,22 +473,32 @@ export function checksTargetDisplaySizes(): void {
 
 /**
  * @evidence docs/spec.md#atlas-frame-previews Names the missing frame and lists available names, truncated when the list is long.
- * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Ran empty, unique, duplicate, and 12-name lists against the expected messages, including the eight-name cap.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #683bd26 Checked quoting, single-line control escapes and the remaining count across 10,000 distinct names and repeated entries.
  */
 export function listsMissingAtlasFrames(): void {
   strictEqual(missingAtlasFrameMessage('gone', []), 'Frame "gone" is not in the atlas.');
   strictEqual(
     missingAtlasFrameMessage('gone', ['tail', 'meter']),
-    'Frame "gone" is not in the atlas. Available: tail, meter.',
+    'Frame "gone" is not in the atlas. Available: "tail", "meter".',
   );
   strictEqual(
     missingAtlasFrameMessage('gone', ['a', 'a', 'b']),
-    'Frame "gone" is not in the atlas. Available: a, b.',
+    'Frame "gone" is not in the atlas. Available: "a", "b".',
   );
-  const names = Array.from({ length: 12 }, (_, index) => `f${index + 1}`);
   strictEqual(
-    missingAtlasFrameMessage('gone', names),
-    'Frame "gone" is not in the atlas. Available: f1, f2, f3, f4, f5, f6, f7, f8, and 4 more.',
+    missingAtlasFrameMessage('not\nhere', [
+      'red, blue',
+      'a"b',
+      'c\\d',
+      '눈',
+      '\u007f\u0085\u2028\u2068',
+    ]),
+    String.raw`Frame "not\nhere" is not in the atlas. Available: "red, blue", "a\"b", "c\\d", "눈", "\u007f\u0085\u2028\u2068".`,
+  );
+  const names = Array.from({ length: 10_000 }, (_, index) => `f${index + 1}`);
+  strictEqual(
+    missingAtlasFrameMessage('gone', [...names, 'f1', 'f9']),
+    'Frame "gone" is not in the atlas. Available: "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", and 9992 more.',
   );
 }
 

@@ -44,8 +44,8 @@ export interface PreviewSheet {
   readonly cells: readonly PreviewCell[];
   /** What the diagnostics cell marks; empty when it has nothing to show. */
   readonly markers: readonly DiagnosticMarker[];
-  /** Requested cells left out of the sheet, with the reason for each. */
-  readonly omitted: readonly OmittedPreviewCell[];
+  /** Requested cells left out of the sheet. renderPreviewSheet always supplies this array. */
+  readonly omitted?: readonly OmittedPreviewCell[];
 }
 
 export interface PreviewOptions {
@@ -104,7 +104,7 @@ export function renderSlices(
  * flexible keeps its source length.
  *
  * @evidence docs/spec.md#preview-sheet Keeps fixed segments unscaled, shares the rest among flexible segments, and tiles whole tiles with nearest sampling.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Checked that actual dimensions drive axis mapping while fixed sections, tile counts, and nearest sampling keep their prior behavior.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Compared the rendered dimensions used for axis mapping with the one-pixel minimum for fully flexible axes.
  * @evidence docs/spec.md#slice-layouts Renders any number of fixed, stretched, and tiled segments per axis.
  * @evidenceReview docs/spec.md#slice-layouts #fc52f65 Checked this code against the section line by line and ran describesSliceLayouts green with pnpm test.
  */
@@ -141,13 +141,13 @@ export function renderLayout(
  * cell by a whole number with nearest sampling.
  *
  * @evidence docs/spec.md#preview-sheet Builds the guides, source, minimum, wide, tall, and doubled cells, lets the caller pick and zoom them, wraps rows at the maximum width, and omits a requested diagnostics cell when no finding marks a place.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked cell selection after a requested diagnostics cell with no markers is omitted instead of failing the sheet.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Checked selection with repeated labels and the required omissions array on every rendered return value.
  */
 export function renderPreviewSheet(
   source: Raster,
   layout: SliceLayout,
   options: PreviewOptions = {},
-): PreviewSheet {
+): Required<PreviewSheet> {
   // Checked here too: a guides-only sheet never reaches renderLayout's check.
   if (layout.x.length !== source.width || layout.y.length !== source.height) {
     throw new RangeError(
@@ -193,7 +193,7 @@ export function renderPreviewSheet(
     available.set('diagnostics', [source.width, source.height]);
   }
 
-  const requested = options.cells ?? previewCellLabels.filter((label) => available.has(label));
+  const requested = [...new Set(options.cells ?? available.keys())];
   const unavailable = requested.filter((label) => !available.has(label));
   const omitted: OmittedPreviewCell[] = [];
   const missing = unavailable.filter((label) => {

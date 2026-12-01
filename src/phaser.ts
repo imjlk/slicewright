@@ -341,32 +341,35 @@ function frameSliceProblem(frame: PhaserAtlasFrame, borders: Scale9Borders): Fin
 /** How many atlas frame names a missing-frame error lists before truncating. */
 const listedMissingFrameNames = 8;
 
+/** Quotes a frame name for display on one line, including controls JSON leaves literal. */
+function quoteFrameName(name: string): string {
+  return JSON.stringify(name).replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, (character) =>
+    `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
 /**
  * Names a missing atlas frame and lists the frames that are present, truncated
  * when the atlas is large.
  *
  * @evidence docs/spec.md#atlas-frame-previews Names the missing frame and lists available frame names, truncated when the list is long.
- * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Checked the empty, short, duplicate, and truncated lists against the section's missing-frame rule.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #683bd26 Checked first-seen order, distinct counts and quoting for both the requested name and the eight displayed names.
  */
 export function missingAtlasFrameMessage(name: string, frameNames: readonly string[]): string {
-  const unique: string[] = [];
-  for (const frame of frameNames) {
-    if (!unique.includes(frame)) {
-      unique.push(frame);
-    }
-  }
+  const unique = [...new Set(frameNames)];
+  const message = `Frame ${quoteFrameName(name)} is not in the atlas.`;
   if (unique.length === 0) {
-    return `Frame "${name}" is not in the atlas.`;
+    return message;
   }
-  const shown = unique.slice(0, listedMissingFrameNames);
+  const shown = unique.slice(0, listedMissingFrameNames).map(quoteFrameName);
   const extra = unique.length - shown.length;
   const list = extra > 0 ? `${shown.join(', ')}, and ${extra} more` : shown.join(', ');
-  return `Frame "${name}" is not in the atlas. Available: ${list}.`;
+  return `${message} Available: ${list}.`;
 }
 
 /**
  * @evidence docs/spec.md#atlas-frame-previews Selects a single named Phaser frame, checks its rectangle and metadata, and returns its local pixels and recorded layout.
- * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Rechecked frame selection and the missing-frame path after it started listing available names, including truncation.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #683bd26 Checked that frame selection uses raw names and each error formats its displayed name separately.
  */
 export function previewAtlasFrame(
   json: unknown,
@@ -385,17 +388,17 @@ export function previewAtlasFrame(
     );
   }
   if (matches.length > 1) {
-    throw new RangeError(`Frame "${name}" occurs more than once in the atlas.`);
+    throw new RangeError(`Frame ${quoteFrameName(name)} occurs more than once in the atlas.`);
   }
   if (frame.trimmed === true || frame.rotated === true) {
     throw new RangeError(
-      `Frame "${name}" is ${frame.trimmed === true ? 'trimmed' : 'rotated'}. Repack it untrimmed and unrotated to preview it.`,
+      `Frame ${quoteFrameName(name)} is ${frame.trimmed === true ? 'trimmed' : 'rotated'}. Repack it untrimmed and unrotated to preview it.`,
     );
   }
   const issue = frameRectProblem(frame.frame, image) ??
     (frame.scale9Borders === undefined ? undefined : frameSliceProblem(frame, frame.scale9Borders));
   if (issue !== undefined) {
-    throw new RangeError(`Frame "${name}": ${issue.message}`);
+    throw new RangeError(`Frame ${quoteFrameName(name)}: ${issue.message}`);
   }
   const { x, y, w, h } = frame.frame;
   return {

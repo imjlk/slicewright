@@ -20,6 +20,7 @@ import {
   layoutFromInsets,
   layoutShape,
   minimumLayoutSize,
+  renderedLayoutSize,
   type AxisLayout,
   type SliceLayout,
   type TargetSizeCheck,
@@ -103,6 +104,7 @@ export interface InspectReport {
   /** Where content such as text sits inside the frame; null for an empty image. */
   readonly contentPadding: SliceInsets | null;
   readonly contentPaddingSource: 'detected' | 'given';
+  /** Smallest renderable display size, including one pixel on a fully flexible axis. */
   readonly minSize: { readonly width: number; readonly height: number };
   readonly targetSize?: TargetSizeCheck;
   readonly contentBounds: Rect | null;
@@ -143,7 +145,7 @@ const spillReach = 2;
  * image is stretched.
  *
  * @evidence docs/spec.md#preview-sheet Reports requested and rendered display dimensions, includes minSize on a mismatch finding, and fails inspection when they differ.
- * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked the mismatch finding after adding minSize to its details and message.
+ * @evidenceReview docs/spec.md#preview-sheet #7768c1d Traced the same resolved display minimum into the report and the mismatch finding.
  */
 export function inspectRaster(
   raster: Raster,
@@ -214,7 +216,7 @@ export function inspectRaster(
   const paddingRejected = findings.some((finding) => finding.code === 'padding.invalid');
   const finalLayout: SliceLayout =
     contentPadding === null || paddingRejected ? layout : { ...layout, content: contentPadding };
-  const minSize = minimumLayoutSize(layout);
+  const minSize = renderedLayoutSize(layout, { width: 0, height: 0 });
   let targetSize: InspectReport['targetSize'];
   if (options.targetSize !== undefined) {
     targetSize = checkTargetSize(layout, options.targetSize);

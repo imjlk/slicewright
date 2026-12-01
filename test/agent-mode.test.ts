@@ -53,7 +53,7 @@ function detectedWith(env: Record<string, string>): { isAgent: boolean; name?: s
 
 /**
  * @evidence docs/spec.md#agent-mode Checks detection and both overrides (AI_AGENT through gunshi, SLICEWRIGHT_AGENT on and off), and that agent help lists every command, every argument and option with choices, defaults, and --[no-] form, the examples, no help/version rows, and no ANSI codes, and is shorter than gunshi's help.
- * @evidenceReview docs/spec.md#agent-mode #ec5075e Checked the program-level format note using the CLI's own command definitions and the script output and exit codes for complete.
+ * @evidenceReview docs/spec.md#agent-mode #148964e Checked that the build definition supplies the schema, target sizes and sprite example to concise help.
  */
 export async function agentModeHelp(): Promise<void> {
   // Detection and overrides.
@@ -110,6 +110,12 @@ export async function agentModeHelp(): Promise<void> {
   ok(normalize.includes('Examples:\n  slicewright normalize '), normalize);
   ok(conciseHelp(program, 'key').includes('--out <string>  Keyed PNG to write (required)'));
   ok(conciseHelp(program, 'key').includes('--key <auto|green|magenta>'));
+  const build = conciseHelp(helpProgram, 'build');
+  ok(
+    build.includes('"$schema": "https://unpkg.com/slicewright/schema/build-manifest.schema.json"'),
+  );
+  ok(build.includes('"targetSizes": ["120x48", "160x48"]'));
+  ok(build.includes('"kind": "sprite"'));
 
   // The CLI's own program: complete is listed, handler-required flags and per-command exit codes.
   const cliHelp = conciseHelp(helpProgram);

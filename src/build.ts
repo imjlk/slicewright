@@ -346,7 +346,7 @@ export function buildInputs(manifest: BuildManifest, manifestPath: string): stri
  * @evidence docs/spec.md#build-manifest Packs prepared sprites and normalized slices into a single atlas, retaining both the plain frame and the sliced frames' metadata.
  * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the two preparation paths, one-frame atlas writes, and the shared pack input list.
  * @evidence docs/spec.md#build-target-sizes Checks the final grouped slice or prepared sprite at every required size and gates packing on all the per-piece findings.
- * @evidenceReview docs/spec.md#build-target-sizes #87d8f11 Rechecked mismatch findings after a sprite finding also says the piece keeps its prepared size unless width, height, or scale is set.
+ * @evidenceReview docs/spec.md#build-target-sizes #17876e0 Checked both result shapes and the sprite hint against a manifest requesting two sizes after resizing.
  */
 export function runBuild<const Manifest extends BuildManifest>(
   manifest: Manifest,
@@ -481,7 +481,6 @@ export function runBuild(
       name,
       requestedSizes[index],
       result,
-      piece.kind === 'sprite',
     );
     const image = write(join(piecesDir, `${name}.png`), encodePng(result.raster));
     if (!('report' in result)) {
@@ -619,13 +618,13 @@ function checkPieceTargetSizes(
   name: string,
   requested: readonly Size[] | undefined,
   result: NormalizeResult | ReturnType<typeof prepareRaster>,
-  isSprite = false,
 ): { targetSizes?: readonly TargetSizeCheck[]; findings: Finding[] } {
   const findings: Finding[] = [];
   if (requested === undefined) {
     return { findings };
   }
-  const layout = 'report' in result
+  const sliced = 'report' in result;
+  const layout = sliced
     ? result.report.layout
     : {
         x: axisFromSpans(result.raster.width, []),
@@ -633,12 +632,15 @@ function checkPieceTargetSizes(
       };
   const targetSizes = requested.map((size) => checkTargetSize(layout, size));
   const minSize = renderedLayoutSize(layout, { width: 0, height: 0 });
+  const spriteHint = sliced
+    ? ''
+    : ' Every targetSizes entry for a sprite must match its one prepared size. Use width, height, or scale to change that size during preparation.';
   for (const { requested: size, rendered, fits } of targetSizes) {
     if (!fits) {
       findings.push({
         code: 'size.target-mismatch',
         severity: 'error',
-        message: `Piece "${name}" requests ${size.width}x${size.height} and renders at ${rendered.width}x${rendered.height}. Minimum display size is ${minSize.width}x${minSize.height}.${isSprite ? ' A sprite keeps its prepared size unless the piece sets width, height, or scale.' : ''}`,
+        message: `Piece "${name}" requests ${size.width}x${size.height} and renders at ${rendered.width}x${rendered.height}. Minimum display size is ${minSize.width}x${minSize.height}.${spriteHint}`,
         details: { piece: name, requested: size, rendered, minSize },
       });
     }
