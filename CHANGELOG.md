@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0 — 2026-12-01
+
+### Minor changes
+
+- [b6167b1](https://github.com/imjlk/slicewright/commit/b6167b1e0d69aabbc0adaa10b555748b51bdba4f) Preview a named Phaser atlas frame with `preview buttons.json --frame btn-hover --out hover.png`. The sheet uses the frame's packed pixels and slice geometry, so `--cells diagnostics` shows the affected rows and columns directly on the selected frame. — Thanks @imjlk!
+- [0e7e9b0](https://github.com/imjlk/slicewright/commit/0e7e9b070e45993b9083121750008296782a7c3d) Use `kind: "sprite"` in a build manifest to pack plain images alongside sliced UI. A speech-bubble body can stretch while its tail keeps its original pixels in the same Phaser atlas. — Thanks @imjlk!
+- [510d724](https://github.com/imjlk/slicewright/commit/510d724355725efff8fc646bafb9e7199cd2f125) Check a display size with `inspect --target-size` and render it as a `target` preview cell.
+  Detect and highlight partly transparent inner bands around opaque panel centers.
+  Guide `pack --out` users to a PNG path when they supply a JSON filename. — Thanks @imjlk!
+- [6b83b05](https://github.com/imjlk/slicewright/commit/6b83b05a38facabca789104a384bffb917d696e3) Set `targetSizes` on a build piece to check the display sizes your UI requires. A mismatch fails the build before packing and reports the asset name, requested size, rendered size and minimum display size. — Thanks @imjlk!
+
 ## 0.10.0 — 2026-11-29
 
 ### Minor changes
