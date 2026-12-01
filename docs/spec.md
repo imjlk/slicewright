@@ -439,6 +439,25 @@ a `target` cell at the rendered size before diagnostics. An explicit cell list
 can select or omit it. Asking for the target cell without a target size is a
 usage error. The usual zoom and sheet limits apply.
 
+## Atlas frame previews
+
+`preview <atlas.json> --frame <name> --out <sheet.png>` opens one frame from
+a Phaser JSON Hash or JSON Array atlas. Frame names match exactly. The texture
+comes from `meta.image`, relative to the atlas, or from an explicit `--image`.
+The sheet uses the frame's pixels in local coordinates, including for guides,
+target sizes and diagnostic markers. Sliced frames use their stored borders,
+slice orientation, tiling and content padding. A plain frame has two fixed
+axes. An explicit layout or slice geometry can be tried on the cropped pixels
+using the same options as a PNG preview.
+
+The JSON report identifies the atlas, texture and frame. A renderable frame
+with inspection findings still produces a preview. A missing or ambiguous
+frame, rotation or trimming, or invalid frame geometry is an input error
+before writing a sheet. The preview protects the atlas, texture and supplied
+layout from being overwritten by the output. Watching follows the atlas, its
+current texture and any supplied layout across edits, including a change to
+`meta.image`.
+
 ## Preview diagnostics
 
 A preview sheet given a report's findings adds a diagnostics cell at the

@@ -33,15 +33,15 @@ import {
 import { contentBounds } from './detect.js';
 import { normalizeRaster } from './normalize.js';
 import { outlineThickness } from './outline.js';
-import { readLayoutJson, type SliceLayout } from './layout.js';
+import { layoutShape, readLayoutJson, type SliceLayout } from './layout.js';
 import { buildPack } from './pack-files.js';
 import { loadBuildManifest, relativeBuildReport, runBuild, type BuildManifest } from './build.js';
 import { watchBuild, watchRuns, type WatchRun, type WatchStatus } from './watch.js';
 import { defaultPackOptions } from './pack.js';
-import { inspectAtlas } from './phaser.js';
+import { inspectAtlas, previewAtlasFrame } from './phaser.js';
 import { inspectAsepriteSlices, isAsepriteSheet } from './aseprite.js';
 import { decodePng, encodePng } from './png.js';
-import { relativeUrl, writeOutputFile } from './output-paths.js';
+import { overwrittenInput, relativeUrl, writeOutputFile } from './output-paths.js';
 import { buildPromptPlan, promptBackgrounds, uiKinds } from './prompt.js';
 import { cropRaster, type Raster } from './raster.js';
 import {
@@ -246,7 +246,15 @@ slicewright inspect panel.png --insets 12,12,10,10`,
       failOnErrors(result.status === 'ok');
       return;
     }
-    await watchImage(ctx.values.input, ctx.values.layout, once);
+    const input = ctx.values.input;
+    if (input === undefined) {
+      throw new UsageError('Missing the image path.');
+    }
+    const inputs = ctx.values.layout === undefined ? [input] : [input, ctx.values.layout];
+    await watchInputs(inputs, { image: input }, (record) => {
+      record(inputs);
+      return once();
+    });
   },
 });
 
@@ -331,9 +339,12 @@ const preview = define({
   name: 'preview',
   description: 'Render the art at several stretched sizes on one PNG',
   examples: `slicewright preview panel.png --out previews/panel-sheet.png
-slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
+slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2
+slicewright preview buttons.json --frame btn-hover --cells diagnostics --out previews/hover.png`,
   args: {
-    input: image,
+    input: { type: 'positional', description: 'PNG image or Phaser atlas JSON with --frame' },
+    frame: { type: 'string', description: 'Preview this named frame from a Phaser atlas' },
+    image: { type: 'string', description: 'Atlas texture for --frame, defaults to meta.image' },
     out: { type: 'string', required: true, description: 'Preview sheet PNG to write' },
     'target-size': displaySizeArg,
     cells: {
@@ -352,7 +363,7 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
     },
     watch: {
       type: 'boolean',
-      description: 'Render again when the image or --layout file changes. Print one JSON line per run.',
+      description: 'Render again when the image, atlas or --layout file changes. Print one JSON line per run.',
     },
     ...sliceArgs,
   },
@@ -362,21 +373,51 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
     if (options.cells?.includes('target') && target.targetSize === undefined) {
       throw new UsageError('Use --target-size WIDTHxHEIGHT with --cells target.');
     }
-    const once = (): WatchRun => {
-      const raster = readPng(ctx.values.input);
+    const { input, frame, image: texture, layout } = ctx.values;
+    if (input === undefined) {
+      throw new UsageError('Missing the input path.');
+    }
+    if (frame === undefined && (texture !== undefined || /\.json$/i.test(input))) {
+      throw new UsageError('Use --frame <name> to preview a named frame from an atlas JSON.');
+    }
+    if (frame !== undefined && /\.png$/i.test(input)) {
+      throw new UsageError('--frame takes an atlas JSON input. Pass the texture PNG with --image.');
+    }
+    const inputs = layout === undefined ? [input] : [input, layout];
+    const once = (record?: (files: readonly string[]) => void): WatchRun => {
+      const source = readPreviewSource(input, frame, texture, inputs, record);
+      const { raster } = source;
       const settings = inspectOptions(ctx.values, raster);
-      const report = inspectRaster(raster, { ...settings, ...target });
+      const explicitGeometry = settings.layout !== undefined ||
+        settings.insets !== undefined ||
+        settings.mode !== 'auto' ||
+        settings.regions === 'multi' ||
+        ctx.values.tile !== undefined;
+      const report = inspectRaster(raster, {
+        ...settings,
+        ...target,
+        ...(source.layout !== undefined && !explicitGeometry ? { layout: source.layout } : {}),
+      });
       const sheet = renderPreviewSheet(raster, report.layout, {
         ...options,
         ...target,
         findings: report.findings,
       });
+      if (frame !== undefined) {
+        const clash = overwrittenInput(ctx.values.out, [...inputs, source.image]);
+        if (clash !== undefined) {
+          throw new UsageError(
+            `--out ${ctx.values.out} would overwrite preview input ${clash}. Choose a different sheet path.`,
+          );
+        }
+      }
       writeOutputFile(ctx.values.out, encodePng(sheet.raster));
       return {
         // A preview is written whatever the findings, so only an error fails it.
         status: 'ok',
         value: {
-          image: ctx.values.input,
+          image: source.image,
+          ...(frame === undefined ? {} : { atlas: input, frame }),
           sheet: ctx.values.out,
           cells: sheet.cells,
           diagnostics: sheet.markers.map((marker) => ({
@@ -384,7 +425,15 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
             kind: marker.kind,
             count: marker.rects.length,
           })),
-          ...summary(report),
+          ...(!explicitGeometry && source.layout !== undefined && layoutShape(source.layout) === 'fixed'
+            ? {
+                ok: report.ok,
+                mode: 'fixed',
+                minSize: report.minSize,
+                targetSize: report.targetSize,
+                findings: report.findings,
+              }
+            : summary(report)),
         },
       };
     };
@@ -392,9 +441,35 @@ slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2`,
       print(once().value);
       return;
     }
-    await watchImage(ctx.values.input, ctx.values.layout, once);
+    await watchInputs(
+      texture === undefined ? inputs : [...inputs, texture],
+      frame === undefined ? { image: input } : { atlas: input, frame },
+      once,
+    );
   },
 });
+
+/** Each watched run resolves the atlas texture again and inspects the selected frame's pixels. */
+function readPreviewSource(
+  input: string,
+  frame: string | undefined,
+  texture: string | undefined,
+  inputs: readonly string[],
+  record?: (files: readonly string[]) => void,
+): { image: string; raster: Raster; layout?: SliceLayout } {
+  if (frame === undefined) {
+    record?.(inputs);
+    return { image: input, raster: readPng(input) };
+  }
+  const json = parseJsonFile(readFileSync(input, 'utf8'), input);
+  if (isAsepriteSheet(json)) {
+    throw new UsageError(
+      'Preview --frame takes a Phaser atlas. Inspect Aseprite slices with atlas --slice.',
+    );
+  }
+  const imagePath = atlasTexturePath(input, json, texture, (path) => record?.([...inputs, path]));
+  return { image: imagePath, ...previewAtlasFrame(json, frame, readPng(imagePath)) };
+}
 
 const frame = define({
   name: 'frame',
@@ -449,12 +524,7 @@ slicewright atlas sheet.json --slice dialog`,
     const path = ctx.values.input;
     const json = parseJsonFile(readFileSync(path, 'utf8'), path);
     // Shown as the atlas path was given, like every other command's paths.
-    const imagePath = ctx.values.image ?? atlasImagePath(path, atlasImage(json, path));
-    if (ctx.values.image === undefined && !existsSync(imagePath)) {
-      throw new UsageError(
-        `${imagePath} does not exist; ${path} names it as meta.image. Pass --image for another file.`,
-      );
-    }
+    const imagePath = atlasTexturePath(path, json, ctx.values.image);
     if (isAsepriteSheet(json)) {
       if (ctx.values.frame !== undefined) {
         throw new UsageError('--frame checks a Phaser atlas; pick an Aseprite slice with --slice.');
@@ -816,27 +886,15 @@ slicewright build ui.build.json --watch`,
   },
 });
 
-/** Watches the image and any supplied layout, then exits as the last run did. */
-async function watchImage(
-  input: string | undefined,
-  layout: string | undefined,
-  once: () => WatchRun,
+/** Watches the files a command reads and exits with the last run's status. */
+async function watchInputs(
+  inputs: readonly string[],
+  label: Readonly<Record<string, unknown>>,
+  run: (record: (files: readonly string[]) => void) => WatchRun,
 ): Promise<void> {
-  if (input === undefined) {
-    throw new UsageError('Missing the image path.');
-  }
-  const inputs = layout === undefined ? [input] : [input, layout];
-  const status = await watchRuns(
-    inputs,
-    { image: input },
-    (record) => {
-      record(inputs);
-      return once();
-    },
-    (value) => {
-      process.stdout.write(`${JSON.stringify(value)}\n`);
-    },
-  );
+  const status = await watchRuns(inputs, label, run, (value) => {
+    process.stdout.write(`${JSON.stringify(value)}\n`);
+  });
   exitWithWatchStatus(status);
 }
 
@@ -1249,9 +1307,26 @@ function previewOptions(values: {
   return { cells, zoom, maxWidth };
 }
 
-/** The atlas image beside the atlas, as a path from where the atlas path was given. */
-function atlasImagePath(atlasPath: string, image: string): string {
-  return isAbsolute(image) ? image : join(dirname(atlasPath), image);
+/** Announces the resolved texture before checking it so a watch can recover when it appears. */
+function atlasTexturePath(
+  atlasPath: string,
+  json: unknown,
+  override?: string,
+  record?: (image: string) => void,
+): string {
+  if (override !== undefined) {
+    record?.(override);
+    return override;
+  }
+  const image = atlasImage(json, atlasPath);
+  const path = isAbsolute(image) ? image : join(dirname(atlasPath), image);
+  record?.(path);
+  if (!existsSync(path)) {
+    throw new UsageError(
+      `${path} does not exist; ${atlasPath} names it as meta.image. Pass --image for another file.`,
+    );
+  }
+  return path;
 }
 
 function atlasImage(json: unknown, path: string): string {
@@ -1443,7 +1518,7 @@ export const shellCompletion = completionConfig({
     prompt: { from: json },
     inspect: { input: png, ...layoutPaths },
     compare: { inputs: png },
-    preview: { input: png, out: png, ...layoutPaths },
+    preview: { input: { files: ['.png', '.json'] }, image: png, out: png, ...layoutPaths },
     frame: { input: png, out: json, ...layoutPaths },
     atlas: { input: json },
     key: { input: png, out: png },

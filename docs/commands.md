@@ -183,15 +183,17 @@ USAGE:
   slicewright preview [options] --out <out> <input>
 
 ARGUMENTS:
-  input           PNG image
+  input           PNG image or Phaser atlas JSON with --frame
 
 OPTIONS:
+  --frame <frame>                          Preview this named frame from a Phaser atlas
+  --image <image>                          Atlas texture for --frame, defaults to meta.image
   --out <out>                              Preview sheet PNG to write (required)
   --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout
   --cells <cells>                          Cells to show, comma-separated: guides,source,min,wide,tall,double,target,diagnostics
   --zoom <zoom>                            Scale every cell by this whole number (1-8), nearest-neighbor (default: 1)
   --max-width <max-width>                  Wrap cells to a new row past this sheet width (default: 2048)
-  --watch                                  Render again when the image or --layout file changes. Print one JSON line per run.
+  --watch                                  Render again when the image, atlas or --layout file changes. Print one JSON line per run.
   --insets <insets>                        Give insets instead of detecting them: l,r,t,b or h,v or n
   --borders <borders>                      Give Phaser scale9Borders x,y,w,h instead of insets
   --mode <mode>                            Slice mode: three keeps the height, three-vertical keeps the width (default: auto, choices: auto | nine | three | three-vertical)
@@ -210,6 +212,7 @@ OPTIONS:
 EXAMPLES:
   slicewright preview panel.png --out previews/panel-sheet.png
   slicewright preview bar.png --out previews/bar-sheet.png --mode three --zoom 2
+  slicewright preview buttons.json --frame btn-hover --cells diagnostics --out previews/hover.png
 
 EXIT CODES:
   0  ok

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { layoutFromInsets } from '../src/layout.js';
 import { encodePng } from '../src/png.js';
 import { watchRuns } from '../src/watch.js';
-import { panel } from './fixtures.js';
+import { panel, setPixel } from './fixtures.js';
 
 async function until(check: () => boolean, timeout = 5000): Promise<void> {
   const start = Date.now();
@@ -123,6 +123,35 @@ export async function abortsFromRun(): Promise<void> {
 void test('watching', watchesInputs);
 void test('watch aborted from a run', abortsFromRun);
 
+void test('watch retains an atlas change made while resolving its texture', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-watch-discovery-'));
+  const atlas = join(dir, 'atlas.json');
+  const stop = new AbortController();
+  writeFileSync(atlas, 'first.png');
+  const lines: string[] = [];
+  const done = watchRuns(
+    [atlas],
+    { atlas },
+    (record) => {
+      const texture = readFileSync(atlas, 'utf8');
+      if (texture === 'first.png') {
+        writeFileSync(atlas, 'second.png');
+      }
+      record([atlas, join(dir, texture)]);
+      return { status: 'ok', value: texture };
+    },
+    (value) => lines.push(String(value)),
+    stop.signal,
+  );
+  try {
+    await until(() => lines.includes('second.png'));
+  } finally {
+    stop.abort();
+    await done;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 /**
  * @evidence docs/spec.md#watching Exercises both CLI commands while only the layout is created, replaced, broken, and repaired, and checks the rendered preview changes.
  * @evidenceReview docs/spec.md#watching #cf9d716 Checked that the CLI cases edit a separate layout directory, assert the reported insets, and compare the preview PNG before and after an atomic save.
@@ -191,6 +220,61 @@ export async function watchesLayout(command: 'inspect' | 'preview'): Promise<voi
 
 void test('inspect watches its layout JSON', () => watchesLayout('inspect'));
 void test('preview watches its layout JSON', () => watchesLayout('preview'));
+
+void test('preview watches the selected atlas texture across metadata edits', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-frame-watch-'));
+  const atlas = join(dir, 'buttons.json');
+  const sheet = join(dir, 'preview.png');
+  const original = join(dir, 'first.png');
+  const replacement = join(dir, 'second.png');
+  const save = (texture: string, x: number) =>
+    writeFileSync(
+      atlas,
+      JSON.stringify({
+        meta: { image: texture },
+        frames: { hover: { frame: { x, y: 0, w: 30, h: 20 } } },
+      }),
+    );
+  const raster = panel(40, 30);
+  writeFileSync(original, encodePng(raster));
+  save('first.png', 0);
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const child = spawn(
+    process.execPath,
+    [cli, 'preview', atlas, '--frame', 'hover', '--cells', 'source', '--out', sheet, '--watch'],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  const closed = once(child, 'close');
+  const output = createInterface({ input: child.stdout });
+  let report: { image?: string; error?: string } = {};
+  let runs = 0;
+  output.on('line', (line) => {
+    report = JSON.parse(line);
+    runs += 1;
+  });
+  try {
+    await until(() => report.image === original, 20_000);
+    const first = readFileSync(sheet);
+    setPixel(raster, 0, 0, [255, 0, 255, 255]);
+    writeFileSync(original, encodePng(raster));
+    await until(() => runs >= 2 && !first.equals(readFileSync(sheet)));
+    const edited = readFileSync(sheet);
+    save('second.png', 5);
+    await until(() => report.error?.includes('second.png') === true);
+    writeFileSync(replacement, encodePng(raster));
+    await until(() => report.image === replacement);
+    ok(!edited.equals(readFileSync(sheet)));
+    const cropped = readFileSync(sheet);
+    setPixel(raster, 5, 0, [0, 255, 0, 255]);
+    writeFileSync(replacement, encodePng(raster));
+    await until(() => !cropped.equals(readFileSync(sheet)));
+  } finally {
+    child.kill();
+    await closed;
+    output.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 /**
  * @evidence docs/spec.md#watching Suppresses all native notifications and checks startup saves, preserved-time replacements, idle behavior, error recovery and abort cleanup through metadata polling.

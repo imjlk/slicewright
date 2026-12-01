@@ -1,12 +1,24 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { cli } from 'gunshi';
 
 import { cliOptions, flagAliases, main, subCommands } from '../src/cli.js';
+import { decodePng, encodePng } from '../src/png.js';
+import { layoutFromInsets } from '../src/layout.js';
+import { cropRaster } from '../src/raster.js';
+import type { PhaserJsonHashAtlas } from '../src/phaser.js';
 import {
   describeCommands,
   type CatalogOption,
@@ -235,5 +247,153 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
   }
 }
 
+/**
+ * @evidence docs/spec.md#atlas-frame-previews Verifies the CLI's sheet against an independently cropped real hover frame and checks selection, geometry and input protection.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #ddb6c0b Checked btn-hover's 224 by 49 rectangle at (1,54), stored padding and the atlas checker’s column and row pairs against the assertions.
+ */
+export async function previewsAtlasFrames(): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-frame-preview-'));
+  const previous = process.exitCode;
+  try {
+    const atlas = resolve('examples/phaser-states/assets/buttons.json');
+    const texture = resolve('examples/phaser-states/assets/buttons.png');
+    const stored = JSON.parse(readFileSync(atlas, 'utf8')) as PhaserJsonHashAtlas;
+    const hover = stored.frames['btn-hover'];
+    ok(hover !== undefined);
+    const out = join(dir, 'hover.png');
+    const cells = ['--cells', 'source,target,diagnostics', '--target-size', '120x48'];
+    process.exitCode = 0;
+    const preview = JSON.parse(
+      await stdoutOf(['preview', atlas, '--frame', 'btn-hover', '--out', out, ...cells]),
+    );
+    strictEqual(process.exitCode, 0);
+    strictEqual(preview.ok, false);
+    strictEqual(preview.atlas, atlas);
+    strictEqual(preview.image, texture);
+    strictEqual(preview.frame, 'btn-hover');
+    deepStrictEqual(preview.contentPadding, hover.slicewright?.contentPadding);
+    const pairs = preview.findings.filter((item: { code: string }) => item.code.endsWith('.nonuniform'))
+      .map((item: { code: string; details: { pair: number[] } }) => [item.code, item.details.pair]);
+    deepStrictEqual(pairs, [
+      ['stretch.x.nonuniform', [20, 21]],
+      ['stretch.y.nonuniform', [20, 21]],
+    ]);
+    deepStrictEqual(
+      preview.cells.map((cell: { width: number; height: number }) => [cell.width, cell.height]),
+      [
+        [224, 49],
+        [120, 48],
+        [224, 49],
+      ],
+    );
+
+    // Independent PNG path using the fixture's stored coordinates and borders.
+    const png = join(dir, 'cut.png');
+    writeFileSync(
+      png,
+      encodePng(
+        cropRaster(decodePng(readFileSync(texture)), { x: 1, y: 54, width: 224, height: 49 }),
+      ),
+    );
+    const expected = join(dir, 'expected.png');
+    await stdoutOf([
+      'preview',
+      png,
+      '--borders',
+      '20,20,183,10',
+      '--padding',
+      '10',
+      '--out',
+      expected,
+      ...cells,
+    ]);
+    deepStrictEqual(readFileSync(out), readFileSync(expected));
+
+    const array = join(dir, 'array.json');
+    const select = (frame: string, ...extra: string[]) =>
+      stdoutOf(['preview', array, '--frame', frame, '--out', out, '--image', texture, ...extra]);
+    const plain = { filename: 'tail', frame: { x: 1, y: 54, w: 12, h: 7 } };
+    writeFileSync(array, JSON.stringify({ frames: [{ ...hover, filename: 'hover' }, plain] }));
+    await select('hover', ...cells);
+    deepStrictEqual(readFileSync(out), readFileSync(expected));
+    const fixed = JSON.parse(await select('tail', '--target-size', '100x20', '--cells', 'target'));
+    strictEqual(fixed.mode, 'fixed');
+    deepStrictEqual(fixed.targetSize.rendered, { width: 12, height: 7 });
+    strictEqual(fixed.targetSize.fits, false);
+    const vertical = {
+      ...plain,
+      filename: 'meter',
+      scale9Borders: { x: 0, y: 2, w: 12, h: 3 },
+      slicewright: { shape: 'three-vertical', tile: { x: false, y: true } },
+    };
+    writeFileSync(array, JSON.stringify({ frames: [plain, vertical] }));
+    const meter = JSON.parse(await select('meter', '--target-size', '60x20', '--cells', 'target'));
+    strictEqual(meter.mode, 'three-vertical');
+    deepStrictEqual(meter.tile, { x: false, y: true });
+    deepStrictEqual(meter.targetSize.rendered, { width: 12, height: 20 });
+    const layout = join(dir, 'layout.json');
+    writeFileSync(
+      layout,
+      JSON.stringify(layoutFromInsets({ left: 2, right: 2, top: 1, bottom: 1 }, 12, 7)),
+    );
+    const custom = JSON.parse(
+      await select('meter', '--layout', layout, '--cells', 'target', '--target-size', '60x20'),
+    );
+    strictEqual(custom.mode, 'nine');
+    strictEqual(custom.targetSize.fits, true);
+    await rejects(
+      stdoutOf([
+        'preview',
+        array,
+        '--image',
+        texture,
+        '--frame',
+        'meter',
+        '--layout',
+        layout,
+        '--out',
+        layout,
+      ]),
+      /would overwrite/,
+    );
+    const lastSheet = readFileSync(out);
+    await rejects(select('HOVER'), /Frame "HOVER" is not in the atlas/);
+    for (const [change, reason] of [
+      [{ rotated: true }, /rotated/],
+      [{ trimmed: true }, /trimmed/],
+      [{ frame: { x: 500, y: 0, w: 12, h: 7 } }, /outside/],
+      [{ frame: { x: 0, y: 0, w: 0, h: 7 } }, /whole-pixel/],
+      [{ scale9Borders: { x: 0, y: 1, w: 12.5, h: 5 } }, /scale9Borders/],
+    ] as const) {
+      writeFileSync(array, JSON.stringify({ frames: [{ ...plain, ...change }] }));
+      await rejects(select('tail'), reason);
+    }
+    writeFileSync(array, JSON.stringify({ frames: [plain, plain] }));
+    await rejects(select('tail'), /more than once/);
+    deepStrictEqual(readFileSync(out), lastSheet);
+    writeFileSync(
+      array,
+      JSON.stringify({
+        frames: [{ ...plain, frame: { ...plain.frame, y: 0 } }],
+        meta: { image: 'cut.png' },
+      }),
+    );
+    await rejects(stdoutOf(['preview', array, '--out', out]), /--frame/);
+    await rejects(stdoutOf(['preview', png, '--frame', 'tail', '--out', out]), /atlas JSON/);
+    const alias = join(dir, 'alias.png');
+    linkSync(png, alias);
+    for (const protectedFile of [array, png, alias]) {
+      await rejects(
+        stdoutOf(['preview', array, '--frame', 'tail', '--out', protectedFile]),
+        /would overwrite/,
+      );
+    }
+  } finally {
+    process.exitCode = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+void test('preview selects one Phaser atlas frame', previewsAtlasFrames);
 void test('command catalog', catalogMatchesDefinitions);
 void test('generated panel CLI and pack output names', checksGeneratedPanelCommands);

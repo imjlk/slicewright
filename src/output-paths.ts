@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import * as nodePath from 'node:path';
 
 /** The parts of `node:path` a reference needs, so Windows paths can be checked anywhere. */
@@ -19,6 +19,20 @@ export function writeOutputFile(
 ): void {
   mkdirSync(nodePath.dirname(nodePath.resolve(path)), { recursive: true });
   writeFileSync(path, contents, options.exclusive === true ? { flag: 'wx' } : undefined);
+}
+
+/** Finds a source that an existing output would overwrite, including hard links. */
+export function overwrittenInput(out: string, inputs: readonly string[]): string | undefined {
+  const target = statSync(out, { bigint: true, throwIfNoEntry: false });
+  if (target === undefined) {
+    return undefined;
+  }
+  const real = realpathSync.native(out);
+  return inputs.find((input) => {
+    const source = statSync(input, { bigint: true });
+    return realpathSync.native(input) === real ||
+      (target.ino !== 0n && source.ino === target.ino && source.dev === target.dev);
+  });
 }
 
 /**
