@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.2 — 2026-12-02
+
+### Patch changes
+
+- [26e47b0](https://github.com/imjlk/slicewright/commit/26e47b0a034ac4b4b94ecdaa7bfa0993e6a671f8) Report the smallest renderable display size in inspections and builds, and explain how sprite target sizes relate to the prepared canvas. Keep existing TypeScript preview sheet objects compatible and report each omitted cell once. Quote frame names in atlas errors and list missing-frame suggestions in linear time. Include the build manifest example in agent-mode help. — Thanks @imjlk!
+
 ## 0.11.1 — 2026-12-01
 
 ### Patch changes
