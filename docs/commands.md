@@ -13,7 +13,7 @@ USAGE:
 COMMANDS:
   atlas <input>                                               Check the nine-slice frames of a Phaser JSON Hash or JSON Array atlas, or the slices of an Aseprite sheet
   browser-report --out <out> <input>                          Create an offline HTML viewer from browser artifacts
-  build <manifest>                                            Normalize, export, and pack every piece a manifest lists
+  build <manifest>                                            Build a single atlas from sliced UI pieces and plain sprites in a manifest
   commands [<command>]                                        Print every command with its options, exit codes, and examples as JSON
   compare <inputs> [<inputs> ...]                             Check that the states of one element, or the pieces of a matching set, agree
   complete [<shell>]                                          Generate shell completion script
@@ -433,7 +433,7 @@ EXIT CODES:
 ## slicewright build
 
 ```text
-Normalize, export, and pack every piece a manifest lists
+Build a single atlas from sliced UI pieces and plain sprites in a manifest
 
 USAGE:
   slicewright build [options] <manifest>

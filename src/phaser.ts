@@ -81,17 +81,17 @@ export interface AtlasReport {
 
 /**
  * Writes a one-frame JSON Hash atlas so a single image loads with
- * `this.load.atlas(key, image, json)` and NineSlice reads its borders.
+ * `this.load.atlas(key, image, json)`. Supplying insets makes it a NineSlice frame.
  *
- * @evidence docs/spec.md#phaser-scale9borders Emits an untrimmed, unrotated JSON Hash frame carrying scale9Borders.
- * @evidenceReview docs/spec.md#phaser-scale9borders #257e889 Reread the frame writer. It still emits an untrimmed, unrotated hash frame with scale9Borders. The multi-region sentence does not change it.
+ * @evidence docs/spec.md#phaser-scale9borders Writes an untrimmed, unrotated JSON Hash frame with scale9Borders when insets are supplied.
+ * @evidenceReview docs/spec.md#phaser-scale9borders #257e889 Compared the sliced bubble frame with the committed atlas and checked that the plain tail omits slice metadata.
  */
 export function createSingleFrameAtlas(
   name: string,
   image: string,
   width: number,
   height: number,
-  insets: SliceInsets,
+  insets?: SliceInsets,
   extra: SlicewrightFrameData = {},
 ): PhaserJsonHashAtlas {
   const rect = { x: 0, y: 0, w: width, h: height };
@@ -108,8 +108,8 @@ export function createSingleFrameAtlas(
         trimmed: false,
         spriteSourceSize: rect,
         sourceSize: { w: width, h: height },
-        scale9Borders: insetsToScale9Borders(insets, width, height),
-        ...(Object.keys(data).length === 0 ? {} : { slicewright: data }),
+        ...(insets === undefined ? {} : { scale9Borders: insetsToScale9Borders(insets, width, height) }),
+        ...(insets !== undefined && Object.keys(data).length > 0 ? { slicewright: data } : {}),
       },
     },
     meta: { image, size: { w: width, h: height }, scale: '1' },

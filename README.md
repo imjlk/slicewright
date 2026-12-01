@@ -149,7 +149,7 @@ environments or damaged baseline files.
 ### Build manifest
 
 `slicewright build ui.build.json` rebuilds a whole set. Paths are relative to
-the manifest; each piece takes the `normalize` options (`width`, `height`,
+the manifest. Sliced pieces take the `normalize` options (`width`, `height`,
 `scale`, `filter`, `crop`, `keep`, `insets`, `padding`, `mode`, `regions`, `tile`,
 `tolerance`, `outlierRatio`, `noise`) and optional `targets`. Pieces go to
 `pieces/` beside `out` (or `piecesDir`), then are packed into `out`:
@@ -162,10 +162,17 @@ the manifest; each piece takes the `normalize` options (`width`, `height`,
   "pieces": [
     { "input": "art/dialog.png", "width": 320 },
     { "input": "art/button.png", "name": "button", "width": 160, "targets": ["css"] },
-    { "input": "art/bar.png", "width": 240, "mode": "three" }
+    { "input": "art/bar.png", "width": 240, "mode": "three" },
+    { "input": "art/bubble.png" },
+    { "input": "art/bubble-tail.png", "kind": "sprite" }
   ]
 }
 ```
+
+The bubble body stretches as a nine-slice. Its tail keeps its original
+canvas and pixels, and the generated Phaser usage draws it with
+`this.add.image`. Sprites accept explicit `crop`, `width`, `height`, `scale`,
+and `filter` settings. Omitting `kind` uses slice normalization.
 
 The package ships a JSON Schema for the manifest at
 `schema/build-manifest.schema.json` (also exported as

@@ -97,6 +97,7 @@ export type {
   BuildPiece,
   BuildPieceReport,
   BuildReport,
+  BuildSpriteReport,
 } from './build.js';
 
 export {

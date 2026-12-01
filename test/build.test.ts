@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import {
@@ -19,15 +19,18 @@ import {
   readBuildManifest,
   relativeBuildReport,
   runBuild,
+  type BuildPieceReport,
 } from '../src/build.js';
 import { buildManifestSchema, buildManifestSchemaUrl, schemaAt } from '../src/manifest-schema.js';
-import { encodePng } from '../src/png.js';
+import type { PhaserJsonHashAtlas } from '../src/phaser.js';
+import { decodePng, encodePng } from '../src/png.js';
+import { createRaster, cropRaster } from '../src/raster.js';
 import { watchTargets } from '../src/watch.js';
-import { panel, shadedBar } from './fixtures.js';
+import { panel, sameRaster, shadedBar } from './fixtures.js';
 
 /**
  * @evidence docs/spec.md#build-manifest Builds a dialog and a bar from a manifest into pieces, exports, and one packed atlas, skips packing when a piece fails, and refuses manifests the shape or the rules reject.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Compared the default sliced manifest and its failure and path-collision assertions with the mixed-piece build contract.
  */
 export function buildsManifests(): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-한글 경로-'));
@@ -50,6 +53,9 @@ export function buildsManifests(): void {
 
     const report = runBuild(manifest, dir, dir);
     strictEqual(report.ok, true);
+    // Existing consumers can read slice geometry through the published report type.
+    const slicedPieces: readonly BuildPieceReport[] = relativeBuildReport(report, dir).pieces;
+    ok((slicedPieces[0]?.insets.left ?? 0) > 0);
     deepStrictEqual(
       report.pieces.map((piece) => [piece.name, piece.ok, piece.mode]),
       [
@@ -330,6 +336,127 @@ export function buildsManifests(): void {
 }
 
 /**
+ * @evidence docs/spec.md#build-manifest Builds the real speech bubble and tail together and checks their pixels, frame metadata, Phaser usage, and CSS.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Compared the mixed build assertions with the committed reference atlas and the two source PNGs.
+ */
+export function buildsBubbleWithSpriteTail(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-bubble-'));
+  try {
+    const body = resolve('examples/real/bubble.png');
+    const tail = resolve('examples/real/bubble-tail.png');
+    const manifest = readBuildManifest({
+      out: 'bubble.png',
+      css: true,
+      pieces: [{ input: body }, { input: tail, kind: 'sprite', targets: ['phaser'] }],
+    });
+    const report = runBuild(manifest, dir, dir);
+    ok(report.ok && report.pack !== null);
+    deepStrictEqual(buildInputs(manifest, join(dir, 'build.json')), [
+      join(dir, 'build.json'),
+      body,
+      tail,
+    ]);
+    const sprite = relativeBuildReport(report, dir).pieces[1];
+    strictEqual(sprite?.kind, 'sprite');
+    strictEqual(sprite.atlas, join('pieces', 'bubble-tail.json'));
+    strictEqual(sprite.insets, undefined);
+    deepStrictEqual(sprite.steps, []);
+    deepStrictEqual(sprite.findings, []);
+    const atlas = JSON.parse(readFileSync(join(dir, 'bubble.json'), 'utf8')) as PhaserJsonHashAtlas;
+    deepStrictEqual(atlas, JSON.parse(readFileSync('examples/packed/bubble.json', 'utf8')));
+    const image = decodePng(readFileSync(join(dir, 'bubble.png')));
+    for (const [frameName, source] of [
+      ['bubble', body],
+      ['bubble-tail', tail],
+    ] as const) {
+      const frame = atlas.frames[frameName];
+      ok(frame !== undefined);
+      const { x, y, w, h } = frame.frame;
+      ok(
+        sameRaster(
+          cropRaster(image, { x, y, width: w, height: h }),
+          decodePng(readFileSync(source)),
+        ),
+      );
+    }
+    const single = JSON.parse(readFileSync(join(dir, sprite.atlas), 'utf8')) as PhaserJsonHashAtlas;
+    ok(single.frames['bubble-tail'] !== undefined);
+    strictEqual(single.frames['bubble-tail'].scale9Borders, undefined);
+    strictEqual(single.frames['bubble-tail'].slicewright, undefined);
+    ok(report.pack.usage.includes('this.add.nineslice(x, y, "bubble", "bubble", width, height);'));
+    ok(report.pack.usage.includes('this.add.image(x, y, "bubble", "bubble-tail");'));
+    const css = readFileSync(join(dir, 'bubble.css'), 'utf8');
+    ok(css.includes('.bubble {'));
+    ok(!css.includes('.bubble-tail'));
+    ok(report.pack.cssFindings.some((finding) => finding.code === 'pack.css-skipped'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Sprite-only builds preserve transparent canvas pixels and honor explicit pixel transforms. */
+function preparesBuildSprites(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-sprites-'));
+  try {
+    const raster = createRaster(3, 3);
+    raster.data.set([13, 27, 41, 0], 0);
+    raster.data.set([77, 88, 99, 255], 16);
+    writeFileSync(join(dir, 'mark.png'), encodePng(raster));
+    const manifest = readBuildManifest({
+      out: 'marks.png',
+      css: true,
+      pieces: [
+        { kind: 'sprite', input: 'mark.png', name: 'canvas' },
+        {
+          kind: 'sprite',
+          input: 'mark.png',
+          name: 'cropped',
+          crop: true,
+          scale: 2,
+          filter: 'nearest',
+        },
+      ],
+    });
+    const report = runBuild(manifest, dir, dir);
+    ok(report.ok && report.pack !== null);
+    ok(sameRaster(decodePng(readFileSync(join(dir, 'pieces/canvas.png'))), raster));
+    deepStrictEqual(
+      report.pieces[1]?.steps.map((step) => step.step),
+      ['crop', 'resize'],
+    );
+    const cropped = decodePng(readFileSync(join(dir, 'pieces/cropped.png')));
+    deepStrictEqual([cropped.width, cropped.height], [2, 2]);
+    deepStrictEqual([...cropped.data], Array(4).fill([77, 88, 99, 255]).flat());
+    ok(!existsSync(join(dir, 'marks.css')));
+    deepStrictEqual(
+      report.pack.frames.map((frame) => frame.name),
+      ['canvas', 'cropped'],
+    );
+    ok(report.pack.usage.includes('this.add.image(x, y, "marks", "canvas");'));
+
+    const sprite = { input: 'mark.png', kind: 'sprite' } as const;
+    for (const setting of [{ insets: '1' }, { keep: 2 }, { mode: 'three' }, { targets: ['css'] }]) {
+      const invalid = { out: 'invalid/ui.png', pieces: [{ ...sprite, ...setting }] };
+      throws(() => readBuildManifest(invalid), /requires a sliced piece/);
+    }
+    const grouped = {
+      out: 'invalid/ui.png',
+      pieces: [sprite, { input: 'mark.png', name: 'body', kind: 'slice' } as const],
+      groups: [{ name: 'states', pieces: ['mark', 'body'] }],
+    };
+    throws(() => readBuildManifest(grouped), /"mark" is a sprite/);
+    throws(() => runBuild(grouped, dir, dir), /"mark" is a sprite/);
+    throws(
+      () => runBuild({ out: 'invalid/ui.png', pieces: [{ ...sprite, keep: 2 }] }, dir, dir),
+      /requires a sliced piece/,
+    );
+    ok(!existsSync(join(dir, 'invalid')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
  * @evidence docs/spec.md#build-groups Validates group membership, compares grouped states after normalizing, applies shared insets, refuses resized members with shared insets, and fails the build without packing on a mismatch.
  * @evidenceReview docs/spec.md#build-groups #5024de0 Checked the assertions against the section and ran this test green with pnpm test.
  */
@@ -447,7 +574,7 @@ export function buildsGroups(): void {
  * File symlinks need privileges on Windows, so they get their own test with an explicit skip.
  *
  * @evidence docs/spec.md#build-manifest Refuses a piece written through a dangling symlink onto the packed image, and watches where dangling input links will point; skips only when Windows denies creating the link.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked that the path protections still apply to all piece images and one-frame atlases before any writes.
  */
 export function followsDanglingSymlinks(context: TestContext): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-link-'));
@@ -509,7 +636,7 @@ export function followsDanglingSymlinks(context: TestContext): void {
 
 /**
  * @evidence docs/spec.md#build-manifest Publishes a JSON Schema generated from the manifest type that matches the committed schema file, allows $schema, refuses unknown keys, and is exported by the package.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the regenerated schema equality, sprite condition and kind choices against the manifest contract.
  */
 export function publishesManifestSchema(): void {
   const schema = buildManifestSchema();
@@ -527,6 +654,15 @@ export function publishesManifestSchema(): void {
   ok(!committed.includes('#/components/'));
   ok(!committed.includes('readOnly'));
   deepStrictEqual(schemaAt(schema, ['pieces', 0, 'width']), { type: 'integer', minimum: 1 });
+  deepStrictEqual(schemaAt(schema, ['pieces', 0, 'kind'])?.['oneOf'], [
+    { const: 'slice' },
+    { const: 'sprite' },
+  ]);
+  const pieceSchema = schemaAt(schema, ['pieces', 0]);
+  deepStrictEqual(pieceSchema?.['if'], {
+    properties: { kind: { const: 'sprite' } },
+    required: ['kind'],
+  });
   strictEqual(schemaAt(schema, ['pieces', 0])?.['additionalProperties'], false);
   strictEqual(schemaAt(schema, ['groups', 0, 'slack'])?.type, 'integer');
   strictEqual(schemaAt(schema, ['nope', 0]), undefined);
@@ -539,13 +675,15 @@ export function publishesManifestSchema(): void {
 }
 
 void test('build manifest', buildsManifests);
+void test('build packs the real speech bubble with a plain tail', buildsBubbleWithSpriteTail);
+void test('build prepares plain sprite canvases', preparesBuildSprites);
 void test('build groups', buildsGroups);
 void test('build follows dangling symlinks', followsDanglingSymlinks);
 void test('build manifest schema', publishesManifestSchema);
 
 /**
  * @evidence docs/spec.md#build-manifest Refuses a piece whose input does not exist by naming the piece, suggests the closest target for a typo, and reports every path relative to the manifest's directory.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the relative image, atlas and export paths alongside the sprite report assertions.
  */
 export function reportsRelativePaths(): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-relative-'));
@@ -588,7 +726,7 @@ void test('build report paths', reportsRelativePaths);
 
 /**
  * @evidence docs/spec.md#build-manifest Builds a piece for the Unity and Defold targets, which write no file, and keeps each export's usage in the piece report so their border values are not lost.
- * @evidenceReview docs/spec.md#build-manifest #1995b96 Reread the section after the export-usage edit (each piece export carries the target's usage text), checked this host against it, and ran pnpm test green.
+ * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the Unity and Defold usage assertions for default sliced pieces alongside the sprite-specific Phaser path.
  */
 export function reportsExportUsage(): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-usage-'));

@@ -1,7 +1,7 @@
 # Build manifests
 
-`slicewright build ui.build.json` normalizes every piece, compares state
-groups, exports each piece's targets, and packs everything into one atlas.
+`slicewright build ui.build.json` normalizes sliced pieces, compares their state
+groups, and packs the slices and any plain sprites into one atlas.
 Paths are relative to the manifest. Add `--watch` to rebuild when the manifest
 or a piece changes. A refused manifest lists every problem with its path and,
 for a misspelled key or value, the closest allowed one; fix them all before
@@ -32,14 +32,19 @@ rerunning.
 | `out` | Packed PNG (required); its atlas JSON goes next to it. |
 | `name` | Texture key and file name of the atlas and stylesheet; defaults to the PNG name. |
 | `piecesDir` | Where normalized pieces go; defaults to `pieces` beside `out`. |
-| `css` | Also write one stylesheet with a class per piece. |
+| `css` | Also write one stylesheet with a border-image class per sliced piece. |
 | `spacing`, `extrude` | As `pack --spacing` / `--extrude` (0 to 64). |
 | `pieces` | At least one piece (below). |
 | `groups` | State groups (below). |
 
 ## Pieces
 
-Each piece takes `input` (required) and the `normalize` options in camel case:
+Each piece takes `input` (required). For a plain sprite such as a speech-bubble
+tail, use `{ "input": "art/bubble-tail.png", "kind": "sprite" }`. It keeps its
+canvas and pixels by default and accepts an optional `name`, `crop`, `width`,
+`height`, `scale`, or `filter`. Phaser draws the packed frame with `this.add.image`.
+
+Sliced pieces (the default) take the `normalize` options in camel case:
 `name` (frame name, defaults to the file name), `width`, `height`, `scale`,
 `filter` (`area` or `nearest`), `crop` (true by default), `keep`, `insets` and
 `padding` (as `l,r,t,b`, `h,v`, or `n`), `mode`, `regions`, `tile`

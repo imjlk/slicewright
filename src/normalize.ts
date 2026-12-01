@@ -67,21 +67,11 @@ export const defaultNormalizeOptions: NormalizeOptions = {
   filter: 'area',
 };
 
-/**
- * Crops margins, resizes to the in-game size, picks insets at that size, and
- * optionally rebuilds a smaller texture that keeps `keep` pixels of each
- * uniform stretch span.
- *
- * @evidence docs/spec.md#normalization Orders crop, resize, inspection, and rebuild, and rebuilds only uniform axes.
- * @evidenceReview docs/spec.md#normalization #ca5cb61 Checked this code against the section line by line and ran normalizesGeneratedArt green with pnpm test.
- */
-export function normalizeRaster(
+/** Prepares pixels for a build sprite or for slice inspection and rebuilding. */
+export function prepareRaster(
   source: Raster,
-  options: NormalizeOptions = defaultNormalizeOptions,
-): NormalizeResult {
-  if (options.keep !== undefined && (!Number.isInteger(options.keep) || options.keep < 1)) {
-    throw new RangeError(`--keep must be a positive integer, got ${options.keep}.`);
-  }
+  options: Omit<NormalizeOptions, 'inspect' | 'keep'>,
+): { raster: Raster; steps: NormalizeStep[]; findings: Finding[] } {
   const steps: NormalizeStep[] = [];
   let raster = source;
 
@@ -125,12 +115,31 @@ export function normalizeRaster(
     }
   }
 
+  return { raster, steps, findings: [...gridFindings, ...thinLines] };
+}
+
+/**
+ * Crops margins, resizes to the in-game size, picks insets at that size, and
+ * optionally rebuilds a smaller texture that keeps `keep` pixels of each
+ * uniform stretch span.
+ *
+ * @evidence docs/spec.md#normalization Orders crop, resize, inspection, and rebuild, and rebuilds only uniform axes.
+ * @evidenceReview docs/spec.md#normalization #ca5cb61 Checked this code against the section line by line and ran normalizesGeneratedArt green with pnpm test.
+ */
+export function normalizeRaster(
+  source: Raster,
+  options: NormalizeOptions = defaultNormalizeOptions,
+): NormalizeResult {
+  if (options.keep !== undefined && (!Number.isInteger(options.keep) || options.keep < 1)) {
+    throw new RangeError(`--keep must be a positive integer, got ${options.keep}.`);
+  }
+  const { raster, steps, findings: preparationFindings } = prepareRaster(source, options);
   // The grid was judged before snapping; the snapped art has none left to find.
   const { pixelScale: _judged, ...inspect } = options.inspect;
   const inspected = inspectRaster(raster, { ...inspect, pixelArt: false });
   const report = {
     ...inspected,
-    findings: [...inspected.findings, ...gridFindings, ...thinLines],
+    findings: [...inspected.findings, ...preparationFindings],
   };
   if (options.keep === undefined || !report.ok) {
     return { raster, steps, report };

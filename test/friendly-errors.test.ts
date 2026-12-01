@@ -194,7 +194,7 @@ export function explainsManifestErrors(): void {
   };
   strictEqual(
     problems({ out: 'ui.png', pieces: [{ input: 'a.png', widht: 40 }] }),
-    'pieces[0].widht is not a key of pieces[0]. Did you mean "width"? Allowed: input, name, width, height, scale, filter, crop, keep, insets, padding, mode, regions, tile, tolerance, outlierRatio, noise, targets.',
+    'pieces[0].widht is not a key of pieces[0]. Did you mean "width"? Allowed: input, name, kind, width, height, scale, filter, crop, keep, insets, padding, mode, regions, tile, tolerance, outlierRatio, noise, targets.',
   );
   const many = problems({
     out: 'ui.png',
