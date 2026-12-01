@@ -1,7 +1,7 @@
 import typia from 'typia';
 
 import { inspectRaster, type Finding, type InspectOptions, type InspectReport } from './inspect.js';
-import { contentLimits, layoutFromInsets, type SliceLayout } from './layout.js';
+import { axisFromSpans, contentLimits, layoutFromInsets, type SliceLayout } from './layout.js';
 import { paddingProblem } from './padding.js';
 import { cropRaster, type Raster } from './raster.js';
 import {
@@ -242,17 +242,9 @@ function inspectFrame(
       message: 'Rotated atlas frames are not a tested NineSlice input; disable rotation for this sprite.',
     });
   }
-  // A fractional rectangle would crop at shifted byte offsets.
-  const fractional = ![x, y, w, h].every(Number.isInteger);
-  if (fractional || x < 0 || y < 0 || x + w > image.width || y + h > image.height) {
-    findings.push({
-      code: 'atlas.frame-outside-image',
-      severity: 'error',
-      message: fractional
-        ? `Frame ${w}x${h}+${x}+${y} is not a whole-pixel rectangle.`
-        : `Frame ${w}x${h}+${x}+${y} lies outside the ${image.width}x${image.height} image.`,
-    });
-    return { name, ok: false, findings };
+  const rectProblem = frameRectProblem(frame.frame, image);
+  if (rectProblem !== undefined) {
+    return { name, ok: false, findings: [...findings, rectProblem] };
   }
   const borders = frame.scale9Borders;
   if (borders === undefined) {
@@ -263,42 +255,9 @@ function inspectFrame(
     });
     return { name, ok: false, findings };
   }
-  if (borders.x < 0 || borders.y < 0 || borders.w <= 0 || borders.h <= 0 || borders.x + borders.w > w || borders.y + borders.h > h) {
-    findings.push({
-      code: 'atlas.borders-outside-frame',
-      severity: 'error',
-      message: `scale9Borders ${JSON.stringify(borders)} must lie inside the ${w}x${h} frame with a positive size.`,
-    });
-    return { name, ok: false, findings };
-  }
-
-  const padding = frame.slicewright?.contentPadding;
-  // Padding must also stay within the fixed segments that scale9Borders leaves.
-  const fixedEdges = contentLimits(
-    layoutFromInsets(scale9BordersToInsets(borders, w, h), w, h, { shape: frameShape(frame) }),
-  );
-  const paddingIssue =
-    padding === undefined
-      ? undefined
-      : (paddingProblem(padding, w, h) ??
-        (['left', 'right', 'top', 'bottom'] as const)
-          .filter((side) => padding[side] > fixedEdges[side])
-          .map(
-            (side) =>
-              `${side} content padding ${padding[side]} reaches past the fixed ${fixedEdges[side]} px that scale9Borders leaves at that edge.`,
-          )[0]);
-  if (paddingIssue !== undefined) {
-    findings.push({ code: 'atlas.padding-invalid', severity: 'error', message: paddingIssue });
-    return { name, ok: false, findings };
-  }
-  if (frame.slicewright?.shape === 'three-vertical' && !(borders.x === 0 && borders.w === w)) {
-    findings.push({
-      code: 'atlas.marker-mismatch',
-      severity: 'error',
-      message:
-        'The frame is marked as a vertical three-slice but its scale9Borders do not span the full width, so Phaser renders it as a nine-slice.',
-    });
-    return { name, ok: false, findings };
+  const sliceProblem = frameSliceProblem(frame, borders);
+  if (sliceProblem !== undefined) {
+    return { name, ok: false, findings: [...findings, sliceProblem] };
   }
   const inspection = inspectRaster(cropRaster(image, { x, y, width: w, height: h }), {
     ...options,
@@ -315,5 +274,97 @@ function inspectFrame(
     ok: inspection.ok && !findings.some((finding) => finding.severity === 'error'),
     findings,
     inspection,
+  };
+}
+
+function frameRectProblem(rect: PhaserFrameRect, image: Raster): Finding | undefined {
+  const { x, y, w, h } = rect;
+  // A fractional rectangle would crop at shifted byte offsets.
+  const invalid = ![x, y, w, h].every(Number.isInteger) || w <= 0 || h <= 0;
+  if (invalid || x < 0 || y < 0 || x + w > image.width || y + h > image.height) {
+    return {
+      code: 'atlas.frame-outside-image',
+      severity: 'error',
+      message: invalid
+        ? `Frame ${w}x${h}+${x}+${y} must be a positive whole-pixel rectangle.`
+        : `Frame ${w}x${h}+${x}+${y} lies outside the ${image.width}x${image.height} image.`,
+    };
+  }
+  return undefined;
+}
+
+function frameSliceProblem(frame: PhaserAtlasFrame, borders: Scale9Borders): Finding | undefined {
+  const { w, h } = frame.frame;
+  if (
+    ![borders.x, borders.y, borders.w, borders.h].every(Number.isInteger) ||
+    borders.x < 0 || borders.y < 0 || borders.w <= 0 || borders.h <= 0 ||
+    borders.x + borders.w > w || borders.y + borders.h > h
+  ) {
+    return {
+      code: 'atlas.borders-outside-frame',
+      severity: 'error',
+      message: `scale9Borders ${JSON.stringify(borders)} must lie inside the ${w}x${h} frame with a positive whole-pixel size.`,
+    };
+  }
+  const padding = frame.slicewright?.contentPadding;
+  // Padding must also stay within the fixed segments that scale9Borders leaves.
+  const fixedEdges = contentLimits(
+    layoutFromInsets(scale9BordersToInsets(borders, w, h), w, h, { shape: frameShape(frame) }),
+  );
+  const paddingIssue =
+    padding === undefined
+      ? undefined
+      : (paddingProblem(padding, w, h) ??
+        (['left', 'right', 'top', 'bottom'] as const)
+          .filter((side) => padding[side] > fixedEdges[side])
+          .map(
+            (side) =>
+              `${side} content padding ${padding[side]} reaches past the fixed ${fixedEdges[side]} px that scale9Borders leaves at that edge.`,
+          )[0]);
+  if (paddingIssue !== undefined) {
+    return { code: 'atlas.padding-invalid', severity: 'error', message: paddingIssue };
+  }
+  if (frame.slicewright?.shape === 'three-vertical' && !(borders.x === 0 && borders.w === w)) {
+    return {
+      code: 'atlas.marker-mismatch',
+      severity: 'error',
+      message:
+        'The frame is marked as a vertical three-slice but its scale9Borders do not span the full width, so Phaser renders it as a nine-slice.',
+    };
+  }
+  return undefined;
+}
+
+/**
+ * @evidence docs/spec.md#atlas-frame-previews Selects a single named Phaser frame, checks its rectangle and metadata, and returns its local pixels and recorded layout.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #ddb6c0b Checked the selected rectangle and borders against the real hover atlas and traced the fixed-axis fallback for a frame without borders.
+ */
+export function previewAtlasFrame(
+  json: unknown,
+  name: string,
+  image: Raster,
+): { raster: Raster; layout: SliceLayout } {
+  const matches = readAtlas(json).entries.filter(([key]) => key === name);
+  const frame = matches[0]?.[1];
+  if (frame === undefined) {
+    throw new RangeError(`Frame "${name}" is not in the atlas.`);
+  }
+  if (matches.length > 1) {
+    throw new RangeError(`Frame "${name}" occurs more than once in the atlas.`);
+  }
+  if (frame.trimmed === true || frame.rotated === true) {
+    throw new RangeError(
+      `Frame "${name}" is ${frame.trimmed === true ? 'trimmed' : 'rotated'}. Repack it untrimmed and unrotated to preview it.`,
+    );
+  }
+  const issue = frameRectProblem(frame.frame, image) ??
+    (frame.scale9Borders === undefined ? undefined : frameSliceProblem(frame, frame.scale9Borders));
+  if (issue !== undefined) {
+    throw new RangeError(`Frame "${name}": ${issue.message}`);
+  }
+  const { x, y, w, h } = frame.frame;
+  return {
+    raster: cropRaster(image, { x, y, width: w, height: h }),
+    layout: frameLayout(frame) ?? { x: axisFromSpans(w, []), y: axisFromSpans(h, []) },
   };
 }

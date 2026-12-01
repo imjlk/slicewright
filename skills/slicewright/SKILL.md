@@ -132,6 +132,9 @@ for the version npx runs even where this skill lags behind.
    cell's rectangle for cropping. Pass `--target-size 160x48` to `inspect` or
    `preview` to compare the requested display size with the rendered size.
    With `--cells target`, the preview shows that size on its own.
+   For a packed Phaser button, use `slicewright preview buttons.json --frame
+   btn-hover --cells diagnostics --out hover.png` to see the problem on that
+   frame's pixels. The atlas supplies the texture path and slice geometry.
    Then test real titles, body text, and buttons at the smallest and largest
    intended sizes; an art-only preview and `minSize` do not prove content fits.
    For a layered component, keep its body size, attachment placement, total

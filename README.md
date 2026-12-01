@@ -25,6 +25,8 @@ inspection finds or checks the exact slice insets afterwards.
 - `preview` renders the art at several stretched sizes on one PNG; pick
   cells with `--cells` and enlarge small art with `--zoom`. Use
   `--target-size 160x48 --cells target,source` to compare a display size with the source.
+  To see where a packed button stretches unevenly, run
+  `slicewright preview buttons.json --frame btn-hover --cells diagnostics --out hover.png`.
 - `export` writes engine files for Phaser and CSS `border-image`, and
   experimental values for Unity, Defold, and Godot 4; `targets` lists what each
   can represent and whether it is verified.

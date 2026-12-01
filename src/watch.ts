@@ -59,7 +59,7 @@ export function watchRuns(
   signal?: AbortSignal,
 ): Promise<WatchStatus> {
   const watchers = new Map<string, FSWatcher>();
-  let watched = new Set<string>(initial.map((file) => resolve(file)));
+  let watched = watchTargets(initial.map((file) => resolve(file)));
   // File identities at the last read, also used when native notifications are lost.
   let seen = new Map<string, string>();
   let timer: NodeJS.Timeout | undefined;
@@ -90,7 +90,8 @@ export function watchRuns(
     seen = new Map([...watched].map((file) => [file, modified(file)]));
     const record = (inputs: readonly string[]): void => {
       watched = watchTargets(inputs.map((file) => resolve(file)));
-      seen = new Map([...watched].map((file) => [file, modified(file)]));
+      // Discovering a texture after reading the atlas must keep the atlas's pre-read snapshot.
+      seen = new Map([...watched].map((file) => [file, seen.get(file) ?? modified(file)]));
     };
     running = true;
     try {
