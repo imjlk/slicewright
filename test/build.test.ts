@@ -26,7 +26,7 @@ import type { PhaserJsonHashAtlas } from '../src/phaser.js';
 import { decodePng, encodePng } from '../src/png.js';
 import { createRaster, cropRaster } from '../src/raster.js';
 import { watchTargets } from '../src/watch.js';
-import { panel, sameRaster, shadedBar } from './fixtures.js';
+import { fill, fillRect, panel, rim, sameRaster, shadedBar } from './fixtures.js';
 
 /**
  * @evidence docs/spec.md#build-manifest Builds a dialog and a bar from a manifest into pieces, exports, and one packed atlas, skips packing when a piece fails, and refuses manifests the shape or the rules reject.
@@ -673,6 +673,183 @@ export function publishesManifestSchema(): void {
   ok(pkg.files.includes('schema'));
   strictEqual(pkg.exports['./build-manifest.schema.json'], './schema/build-manifest.schema.json');
 }
+
+/**
+ * @evidence docs/spec.md#build-target-sizes Checks every requested size on a real button, a fixed-height bar and a resized sprite, including the error fields and skipped pack.
+ * @evidenceReview docs/spec.md#build-target-sizes #49e78ec Compared the button's 50x40 minimum with inspect and checked the expected per-piece findings for fixed axes and undersized requests.
+ */
+export function checksBuildTargetSizes(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-sizes-'));
+  try {
+    const button = { input: resolve('examples/real/button.png'), name: 'primary-button' };
+    const bar = { input: 'bar.png', mode: 'three', keep: 2 } as const;
+    const tail = {
+      input: resolve('examples/real/bubble-tail.png'),
+      kind: 'sprite',
+      width: 57,
+      height: 46,
+    } as const;
+    writeFileSync(join(dir, bar.input), encodePng(shadedBar(48, 12)));
+    const passing = runBuild(
+      readBuildManifest({
+        out: 'good/ui.png',
+        pieces: [
+          { ...button, targetSizes: ['120x48', '50x40'] },
+          { ...bar, targetSizes: ['80X12'] },
+          { ...tail, targetSizes: ['57x46'] },
+        ],
+      }),
+      dir,
+    );
+    ok(passing.ok);
+    ok(passing.pack?.files.includes(join(dir, 'good/ui.png')));
+    const minimum = { width: 50, height: 40 };
+    const large = { width: 120, height: 48 };
+    const small = { width: 48, height: 32 };
+    deepStrictEqual(passing.pieces[0]?.targetSizes, [
+      { requested: large, rendered: large, fits: true },
+      { requested: minimum, rendered: minimum, fits: true },
+    ]);
+
+    const failed = runBuild(
+      readBuildManifest({
+        out: 'bad/ui.png',
+        css: true,
+        pieces: [
+          { ...button, targetSizes: ['120x48', '48x32', '90x32'] },
+          { ...bar, targetSizes: ['80x20'] },
+          { ...tail, targetSizes: ['114x93'] },
+        ],
+      }),
+      dir,
+    );
+    strictEqual(failed.ok, false);
+    strictEqual(failed.pack, null);
+    for (const suffix of ['png', 'json', 'css']) {
+      ok(!existsSync(join(dir, `bad/ui.${suffix}`)));
+    }
+    deepStrictEqual(
+      failed.pieces.map((piece) => piece.ok),
+      [false, false, false],
+    );
+    deepStrictEqual(
+      failed.pieces[0]?.targetSizes?.map((size) => size.fits),
+      [true, false, false],
+    );
+    const findings = failed.pieces.flatMap((piece) =>
+      piece.findings.filter((finding) => finding.code === 'size.target-mismatch'),
+    );
+    ok(findings.every((finding) => finding.severity === 'error'));
+    deepStrictEqual(
+      findings.map((finding) => finding.details),
+      [
+        { piece: 'primary-button', requested: small, rendered: minimum, minSize: minimum },
+        {
+          piece: 'primary-button',
+          requested: { width: 90, height: 32 },
+          rendered: { width: 90, height: 40 },
+          minSize: minimum,
+        },
+        {
+          piece: 'bar',
+          requested: { width: 80, height: 20 },
+          rendered: { width: 80, height: 12 },
+          minSize: { width: 10, height: 12 },
+        },
+        {
+          piece: 'bubble-tail',
+          requested: { width: 114, height: 93 },
+          rendered: { width: 57, height: 46 },
+          minSize: { width: 57, height: 46 },
+        },
+      ],
+    );
+    ok(
+      findings[0]?.message.includes(
+        'Piece "primary-button" requests 48x32 and renders at 50x40. Minimum display size is 50x40.',
+      ),
+    );
+
+    for (const invalid of [
+      '48',
+      '48.5x32',
+      '-1x32',
+      '9007199254740992x32',
+      { width: 48, height: 32 },
+    ]) {
+      throws(
+        () =>
+          readBuildManifest({
+            out: 'ui.png',
+            pieces: [{ ...button, targetSizes: ['120x48', invalid] }],
+          }),
+        /pieces\[0\]\.targetSizes\[1\].*WIDTHxHEIGHT/,
+      );
+    }
+    throws(
+      () =>
+        runBuild({ out: 'invalid/ui.png', pieces: [bar, { ...button, targetSizes: ['bad'] }] }, dir),
+      BuildManifestError,
+    );
+    ok(!existsSync(join(dir, 'invalid')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+void test(
+  'build checks per-piece display sizes and reports every mismatch',
+  checksBuildTargetSizes,
+);
+
+void test('build checks the resolved shared insets and the smallest renderable pixel', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-group-sizes-'));
+  try {
+    const hover = panel(40, 30);
+    fillRect(hover, 6, 6, 28, 18, rim);
+    fillRect(hover, 7, 7, 26, 16, fill);
+    writeFileSync(join(dir, 'normal.png'), encodePng(panel(40, 30, 2)));
+    writeFileSync(join(dir, 'hover.png'), encodePng(hover));
+    const pieces = [{ input: 'normal.png', targetSizes: ['12x12'] }, { input: 'hover.png' }];
+    const single = runBuild({ out: 'single/ui.png', pieces }, dir);
+    ok(single.ok);
+    ok(single.pieces[1] && !('targetSizes' in single.pieces[1]));
+    const grouped = runBuild(
+      {
+        out: 'group/ui.png',
+        pieces,
+        groups: [{ name: 'buttons', pieces: ['normal', 'hover'], sharedInsets: true }],
+      },
+      dir,
+    );
+    ok(grouped.groups[0]?.applied && grouped.groups[0].ok);
+    strictEqual(grouped.pack, null);
+    deepStrictEqual(grouped.pieces[0]?.targetSizes, [
+      { requested: { width: 12, height: 12 }, rendered: { width: 14, height: 14 }, fits: false },
+    ]);
+
+    const solid = createRaster(8, 8);
+    fillRect(solid, 0, 0, 8, 8, fill);
+    writeFileSync(join(dir, 'solid.png'), encodePng(solid));
+    const solidPiece = { input: 'solid.png', mode: 'three', insets: '0' } as const;
+    const empty = runBuild(
+      { out: 'empty/ui.png', pieces: [{ ...solidPiece, targetSizes: [] }] },
+      dir,
+    );
+    ok(empty.ok);
+    deepStrictEqual(empty.pieces[0]?.targetSizes, []);
+    const zero = runBuild(
+      { out: 'zero/ui.png', pieces: [{ ...solidPiece, targetSizes: ['0x0'] }] },
+      dir,
+    );
+    const mismatch = zero.pieces[0]?.findings.find(
+      (finding) => finding.code === 'size.target-mismatch',
+    );
+    deepStrictEqual(mismatch?.details?.['minSize'], { width: 1, height: 8 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 void test('build manifest', buildsManifests);
 void test('build packs the real speech bubble with a plain tail', buildsBubbleWithSpriteTail);

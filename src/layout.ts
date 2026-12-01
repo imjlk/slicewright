@@ -189,6 +189,21 @@ export function renderedLayoutSize(layout: SliceLayout, requested: Size): Size {
   return { width: dimension('width', layout.x), height: dimension('height', layout.y) };
 }
 
+export interface TargetSizeCheck {
+  readonly requested: Size;
+  readonly rendered: Size;
+  readonly fits: boolean;
+}
+
+export function checkTargetSize(layout: SliceLayout, requested: Size): TargetSizeCheck {
+  const rendered = renderedLayoutSize(layout, requested);
+  return {
+    requested,
+    rendered,
+    fits: rendered.width === requested.width && rendered.height === requested.height,
+  };
+}
+
 /** True when `axis` tiles anywhere. */
 export function axisTiles(axis: AxisLayout): boolean {
   return axis.segments.some((segment) => segment.kind === 'tile');

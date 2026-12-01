@@ -15,6 +15,19 @@ export interface Rect {
 
 export type Size = Pick<Rect, 'width' | 'height'>;
 
+/** Pixel dimensions accepted by the CLI and by a build manifest. */
+export const displaySizePattern = '^([0-9]+)[xX]([0-9]+)$';
+const displaySizeExpression = new RegExp(displaySizePattern, 'u');
+
+export function parseDisplaySize(value: string): Size | undefined {
+  const match = displaySizeExpression.exec(value);
+  const width = Number(match?.[1]);
+  const height = Number(match?.[2]);
+  return Number.isSafeInteger(width) && Number.isSafeInteger(height)
+    ? { width, height }
+    : undefined;
+}
+
 /**
  * @evidence docs/spec.md#interior-alpha Classifies a pixel against the center's inclusive start and exclusive end on each axis.
  * @evidenceReview docs/spec.md#interior-alpha #6a88cb1 Checked how offset content bounds separate center samples from the surrounding band.
