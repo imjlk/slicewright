@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { hasPngSignature } from 'fast-png';
 import { cli, define, type CommandContext, type Plugin } from 'gunshi';
 import { getAgentProfile } from 'gunshi/agent';
 import { renderUsage } from 'gunshi/renderer';
@@ -377,11 +378,8 @@ slicewright preview buttons.json --frame btn-hover --cells diagnostics --out pre
     if (input === undefined) {
       throw new UsageError('Missing the input path.');
     }
-    if (frame === undefined && (texture !== undefined || /\.json$/i.test(input))) {
-      throw new UsageError('Use --frame <name> to preview a named frame from an atlas JSON.');
-    }
-    if (frame !== undefined && /\.png$/i.test(input)) {
-      throw new UsageError('--frame takes an atlas JSON input. Pass the texture PNG with --image.');
+    if (frame === undefined && texture !== undefined) {
+      throw new UsageError('Use --image with --frame <name> to preview a named atlas frame.');
     }
     const inputs = layout === undefined ? [input] : [input, layout];
     const once = (record?: (files: readonly string[]) => void): WatchRun => {
@@ -459,9 +457,17 @@ function readPreviewSource(
 ): { image: string; raster: Raster; layout?: SliceLayout } {
   if (frame === undefined) {
     record?.(inputs);
-    return { image: input, raster: readPng(input) };
+    const bytes = readFileSync(input);
+    if (/\.json$/i.test(input) && !hasPngSignature(bytes)) {
+      throw new UsageError('Use --frame <name> to preview a named frame from an atlas JSON.');
+    }
+    return { image: input, raster: decodePng(bytes) };
   }
-  const json = parseJsonFile(readFileSync(input, 'utf8'), input);
+  const bytes = readFileSync(input);
+  if (hasPngSignature(bytes)) {
+    throw new UsageError('--frame takes an atlas JSON input. Pass the texture PNG with --image.');
+  }
+  const json = parseJsonFile(bytes.toString('utf8'), input);
   if (isAsepriteSheet(json)) {
     throw new UsageError(
       'Preview --frame takes a Phaser atlas. Inspect Aseprite slices with atlas --slice.',

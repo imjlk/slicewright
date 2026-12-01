@@ -380,6 +380,19 @@ export async function previewsAtlasFrames(): Promise<void> {
     );
     await rejects(stdoutOf(['preview', array, '--out', out]), /--frame/);
     await rejects(stdoutOf(['preview', png, '--frame', 'tail', '--out', out]), /atlas JSON/);
+    // Existing PNG inputs are identified by their bytes, even under an unusual suffix.
+    const pngWithJsonSuffix = join(dir, 'image.json');
+    writeFileSync(pngWithJsonSuffix, readFileSync(png));
+    const bySignature = JSON.parse(
+      await stdoutOf(['preview', pngWithJsonSuffix, '--out', out, '--cells', 'source']),
+    );
+    strictEqual(bySignature.cells[0].width, 224);
+    const atlasWithPngSuffix = join(dir, 'metadata.png');
+    writeFileSync(atlasWithPngSuffix, readFileSync(array));
+    const selected = JSON.parse(
+      await stdoutOf(['preview', atlasWithPngSuffix, '--frame', 'tail', '--out', out, '--cells', 'source']),
+    );
+    strictEqual(selected.cells[0].width, 12);
     const alias = join(dir, 'alias.png');
     linkSync(png, alias);
     for (const protectedFile of [array, png, alias]) {
