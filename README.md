@@ -17,7 +17,8 @@ inspection finds or checks the exact slice insets afterwards.
 - `inspect` detects the stretch spans, or checks insets you give, and reports
   smearing, repeating edges, seams, noise, alpha holes, margins, and spill. It
   also finds the content padding: where text fits inside the frame. Use
-  `--target-size 160x48` to check the requested and rendered sizes.
+  `--target-size 160x48` to check the requested and rendered sizes; a mismatch
+  is a `size.target-mismatch` error (exit 1).
 - `compare` checks that states of one element (normal, hover, pressed) share a
   size, slice mode, insets, and content padding, or with `--kind set` (also
   `--as set`) that the
@@ -25,8 +26,12 @@ inspection finds or checks the exact slice insets afterwards.
 - `preview` renders the art at several stretched sizes on one PNG; pick
   cells with `--cells` and enlarge small art with `--zoom`. Use
   `--target-size 160x48 --cells target,source` to compare a display size with the source.
-  To see where a packed button stretches unevenly, run
+  A target-size mismatch is reported in the JSON and the sheet is still written
+  (exit 0); use `inspect` when a mismatch should fail the run. To see where a
+  packed button stretches unevenly, run
   `slicewright preview buttons.json --frame btn-hover --cells diagnostics --out hover.png`.
+  If no finding marks a place, the diagnostics cell is left out and the rest of
+  the sheet is still written.
 - `export` writes engine files for Phaser and CSS `border-image`, and
   experimental values for Unity, Defold, and Godot 4; `targets` lists what each
   can represent and whether it is verified.

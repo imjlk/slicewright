@@ -113,7 +113,7 @@ ARGUMENTS:
   input           PNG image
 
 OPTIONS:
-  --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout
+  --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout; a mismatch is a size.target-mismatch error (exit 1)
   --watch                                  Inspect again when the image or --layout file changes. Print one JSON line per run.
   --insets <insets>                        Give insets instead of detecting them: l,r,t,b or h,v or n
   --borders <borders>                      Give Phaser scale9Borders x,y,w,h instead of insets
@@ -134,6 +134,7 @@ EXAMPLES:
   slicewright inspect panel.png
   slicewright inspect bar.png --mode three
   slicewright inspect panel.png --insets 12,12,10,10
+  slicewright inspect panel.png --target-size 160x48
 
 EXIT CODES:
   0  ok
@@ -189,8 +190,8 @@ OPTIONS:
   --frame <frame>                          Preview this named frame from a Phaser atlas
   --image <image>                          Atlas texture for --frame, defaults to meta.image
   --out <out>                              Preview sheet PNG to write (required)
-  --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout
-  --cells <cells>                          Cells to show, comma-separated: guides,source,min,wide,tall,double,target,diagnostics
+  --target-size <target-size>              Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout; a mismatch is reported in the JSON and the sheet is still written (exit 0). Use inspect to fail the run
+  --cells <cells>                          Cells to show, comma-separated: guides, source, min, wide, tall, double, target, diagnostics. target needs --target-size WIDTHxHEIGHT. diagnostics is included when a finding marks a place; otherwise it is left out and the reason is reported
   --zoom <zoom>                            Scale every cell by this whole number (1-8), nearest-neighbor (default: 1)
   --max-width <max-width>                  Wrap cells to a new row past this sheet width (default: 2048)
   --watch                                  Render again when the image, atlas or --layout file changes. Print one JSON line per run.
@@ -452,6 +453,15 @@ OPTIONS:
 EXAMPLES:
   slicewright build ui.build.json
   slicewright build ui.build.json --watch
+  # Manifest paths are relative to the file. The schema is optional, for editors:
+  # {
+  #   "$schema": "https://unpkg.com/slicewright/schema/build-manifest.schema.json",
+  #   "out": "ui/ui.png",
+  #   "pieces": [
+  #     { "input": "art/button.png", "name": "button", "width": 160, "targetSizes": ["120x48", "160x48"] },
+  #     { "input": "art/bubble-tail.png", "kind": "sprite" }
+  #   ]
+  # }
 
 EXIT CODES:
   0  ok

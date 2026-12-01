@@ -346,7 +346,7 @@ export function buildInputs(manifest: BuildManifest, manifestPath: string): stri
  * @evidence docs/spec.md#build-manifest Packs prepared sprites and normalized slices into a single atlas, retaining both the plain frame and the sliced frames' metadata.
  * @evidenceReview docs/spec.md#build-manifest #d4565c8 Checked the two preparation paths, one-frame atlas writes, and the shared pack input list.
  * @evidence docs/spec.md#build-target-sizes Checks the final grouped slice or prepared sprite at every required size and gates packing on all the per-piece findings.
- * @evidenceReview docs/spec.md#build-target-sizes #49e78ec Checked that the reports read the results after shared-inset normalization and that a size finding on either piece kind skips the pack.
+ * @evidenceReview docs/spec.md#build-target-sizes #87d8f11 Rechecked mismatch findings after a sprite finding also says the piece keeps its prepared size unless width, height, or scale is set.
  */
 export function runBuild<const Manifest extends BuildManifest>(
   manifest: Manifest,
@@ -477,7 +477,12 @@ export function runBuild(
     if (result === undefined) {
       throw new Error(`Piece "${name}" was not prepared.`);
     }
-    const { findings: sizeFindings, ...sizeReport } = checkPieceTargetSizes(name, requestedSizes[index], result);
+    const { findings: sizeFindings, ...sizeReport } = checkPieceTargetSizes(
+      name,
+      requestedSizes[index],
+      result,
+      piece.kind === 'sprite',
+    );
     const image = write(join(piecesDir, `${name}.png`), encodePng(result.raster));
     if (!('report' in result)) {
       const { width, height } = result.raster;
@@ -614,6 +619,7 @@ function checkPieceTargetSizes(
   name: string,
   requested: readonly Size[] | undefined,
   result: NormalizeResult | ReturnType<typeof prepareRaster>,
+  isSprite = false,
 ): { targetSizes?: readonly TargetSizeCheck[]; findings: Finding[] } {
   const findings: Finding[] = [];
   if (requested === undefined) {
@@ -632,7 +638,7 @@ function checkPieceTargetSizes(
       findings.push({
         code: 'size.target-mismatch',
         severity: 'error',
-        message: `Piece "${name}" requests ${size.width}x${size.height} and renders at ${rendered.width}x${rendered.height}. Minimum display size is ${minSize.width}x${minSize.height}.`,
+        message: `Piece "${name}" requests ${size.width}x${size.height} and renders at ${rendered.width}x${rendered.height}. Minimum display size is ${minSize.width}x${minSize.height}.${isSprite ? ' A sprite keeps its prepared size unless the piece sets width, height, or scale.' : ''}`,
         details: { piece: name, requested: size, rendered, minSize },
       });
     }

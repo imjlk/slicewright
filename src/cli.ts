@@ -219,15 +219,28 @@ const displaySizeArg = {
   description: 'Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout',
 } as const;
 
+const inspectTargetSizeArg = {
+  ...displaySizeArg,
+  description:
+    'Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout; a mismatch is a size.target-mismatch error (exit 1)',
+} as const;
+
+const previewTargetSizeArg = {
+  ...displaySizeArg,
+  description:
+    'Check the requested display size in pixels (WIDTHxHEIGHT) against the slice layout; a mismatch is reported in the JSON and the sheet is still written (exit 0). Use inspect to fail the run',
+} as const;
+
 const inspect = define({
   name: 'inspect',
   description: 'Detect or check slice insets and report what breaks when stretched',
   examples: `slicewright inspect panel.png
 slicewright inspect bar.png --mode three
-slicewright inspect panel.png --insets 12,12,10,10`,
+slicewright inspect panel.png --insets 12,12,10,10
+slicewright inspect panel.png --target-size 160x48`,
   args: {
     input: image,
-    'target-size': displaySizeArg,
+    'target-size': inspectTargetSizeArg,
     watch: {
       type: 'boolean',
       description: 'Inspect again when the image or --layout file changes. Print one JSON line per run.',
@@ -347,10 +360,10 @@ slicewright preview buttons.json --frame btn-hover --cells diagnostics --out pre
     frame: { type: 'string', description: 'Preview this named frame from a Phaser atlas' },
     image: { type: 'string', description: 'Atlas texture for --frame, defaults to meta.image' },
     out: { type: 'string', required: true, description: 'Preview sheet PNG to write' },
-    'target-size': displaySizeArg,
+    'target-size': previewTargetSizeArg,
     cells: {
       type: 'string',
-      description: `Cells to show, comma-separated: ${previewCellLabels.join(',')}`,
+      description: `Cells to show, comma-separated: ${previewCellLabels.join(', ')}. target needs --target-size WIDTHxHEIGHT. diagnostics is included when a finding marks a place; otherwise it is left out and the reason is reported`,
     },
     zoom: {
       type: 'number',
@@ -423,6 +436,7 @@ slicewright preview buttons.json --frame btn-hover --cells diagnostics --out pre
             kind: marker.kind,
             count: marker.rects.length,
           })),
+          ...(sheet.omitted.length === 0 ? {} : { omitted: sheet.omitted }),
           ...(!explicitGeometry && source.layout !== undefined && layoutShape(source.layout) === 'fixed'
             ? {
                 ok: report.ok,
@@ -865,7 +879,16 @@ const build = define({
   name: 'build',
   description: 'Build a single atlas from sliced UI pieces and plain sprites in a manifest',
   examples: `slicewright build ui.build.json
-slicewright build ui.build.json --watch`,
+slicewright build ui.build.json --watch
+# Manifest paths are relative to the file. The schema is optional, for editors:
+# {
+#   "$schema": "https://unpkg.com/slicewright/schema/build-manifest.schema.json",
+#   "out": "ui/ui.png",
+#   "pieces": [
+#     { "input": "art/button.png", "name": "button", "width": 160, "targetSizes": ["120x48", "160x48"] },
+#     { "input": "art/bubble-tail.png", "kind": "sprite" }
+#   ]
+# }`,
   args: {
     manifest: { type: 'positional', description: 'Build manifest JSON' },
     watch: {
@@ -1304,9 +1327,14 @@ function previewOptions(values: {
   const cells = names.filter((name): name is PreviewCellLabel =>
     (previewCellLabels as readonly string[]).includes(name),
   );
-  const unknown = names.filter((name) => !cells.includes(name as PreviewCellLabel));
+  const unknown = names.filter((name) => !(previewCellLabels as readonly string[]).includes(name));
   if (unknown.length > 0 || cells.length === 0) {
-    throw new UsageError(`--cells takes ${previewCellLabels.join(', ')}; got ${values.cells}.`);
+    const guess = unknown
+      .map((name) => didYouMean(name, previewCellLabels))
+      .find((name) => name !== undefined);
+    throw new UsageError(
+      `--cells takes ${previewCellLabels.join(', ')}; got ${values.cells}.${guess === undefined ? '' : ` Did you mean ${guess}?`}`,
+    );
   }
   return { cells, zoom, maxWidth };
 }

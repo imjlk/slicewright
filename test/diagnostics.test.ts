@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { diagnosticMarkers, renderDiagnostics } from '../src/diagnostics.js';
@@ -8,8 +8,8 @@ import { createRaster, pixelOffset } from '../src/raster.js';
 import { renderPreviewSheet } from '../src/render.js';
 
 /**
- * @evidence docs/spec.md#preview-diagnostics Marks nonuniform pairs, seam ends, and interior alpha pixels, and adds the cell only when something is marked.
- * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Compared the yellow pixel assertion, the excluded center pixel, and the legacy region-only finding against the updated contract.
+ * @evidence docs/spec.md#preview-diagnostics Marks nonuniform pairs, seam ends, and interior alpha pixels, adds the cell only when something is marked, and omits it with a reason when it is requested but nothing is marked.
+ * @evidenceReview docs/spec.md#preview-diagnostics #29600a0 Rechecked markers and that requesting diagnostics with no marked finding omits the cell, writes the rest of the sheet, and reports the reason.
  */
 export function drawsDiagnostics(): void {
   const source = createRaster(12, 10);
@@ -66,7 +66,18 @@ export function drawsDiagnostics(): void {
   strictEqual(sheet.cells.at(-1)?.label, 'diagnostics');
   strictEqual(sheet.markers.length, 3);
   ok(!renderPreviewSheet(source, layout).cells.some((cell) => cell.label === 'diagnostics'));
-  throws(() => renderPreviewSheet(source, layout, { cells: ['diagnostics'] }), /no finding marks/);
+  const withoutMarks = renderPreviewSheet(source, layout, { cells: ['diagnostics'] });
+  ok(!withoutMarks.cells.some((cell) => cell.label === 'diagnostics'));
+  ok(withoutMarks.cells.length > 0);
+  deepStrictEqual(withoutMarks.omitted, [
+    { label: 'diagnostics', reason: 'no finding marks a place in this image' },
+  ]);
+  const sourceOnly = renderPreviewSheet(source, layout, { cells: ['source', 'diagnostics'] });
+  deepStrictEqual(
+    sourceOnly.cells.map((cell) => cell.label),
+    ['source'],
+  );
+  deepStrictEqual(sourceOnly.omitted, withoutMarks.omitted);
 
   // A saved finding with only a region still works above. A band finding
   // explicitly excludes partial pixels in the otherwise healthy center.

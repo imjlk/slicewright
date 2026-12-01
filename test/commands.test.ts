@@ -19,6 +19,7 @@ import { decodePng, encodePng } from '../src/png.js';
 import { layoutFromInsets } from '../src/layout.js';
 import { cropRaster } from '../src/raster.js';
 import type { PhaserJsonHashAtlas } from '../src/phaser.js';
+import { panel } from './fixtures.js';
 import {
   describeCommands,
   type CatalogOption,
@@ -181,9 +182,11 @@ export async function catalogMatchesDefinitions(): Promise<void> {
 }
 /**
  * @evidence docs/spec.md#preview-sheet Exercises both command entry points on the generated enamel panel and checks target selection, geometry, and invalid requests.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Compared the reports and the preview cell with the panel's independently measured 319-pixel minimum.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Rechecked the enamel report, minSize on the inspect finding, a --cells typo suggestion, and that a clean --cells diagnostics preview still writes a sheet.
  * @evidence docs/spec.md#atlas-packing Verifies a JSON output name fails before any companion files are written.
  * @evidenceReview docs/spec.md#atlas-packing #6a7c888 Checked the default texture name case and the list of files after rejection.
+ * @evidence docs/spec.md#error-messages Suggests the closest --cells name when a cell looks like a typo.
+ * @evidenceReview docs/spec.md#error-messages #8f0121f Checked that --cells targe suggests target and that a far typo is not guessed.
  */
 export async function checksGeneratedPanelCommands(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-display-'));
@@ -199,6 +202,14 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
       stdoutOf(['preview', input, '--out', join(dir, 'sheet.png'), '--cells', 'target']),
       /--target-size/,
     );
+    await rejects(
+      stdoutOf(['preview', input, '--out', join(dir, 'typo.png'), '--cells', 'targe']),
+      /--cells takes guides, source, min, wide, tall, double, target, diagnostics; got targe\. Did you mean target\?/,
+    );
+    await rejects(
+      stdoutOf(['preview', input, '--out', join(dir, 'unknown.png'), '--cells', 'zzzzzz']),
+      (error: Error) => /got zzzzzz/.test(error.message) && !/Did you mean/.test(error.message),
+    );
     const args = [input, '--target-size', '200x148'];
     const inspected = JSON.parse(await stdoutOf(['inspect', ...args]));
     strictEqual(process.exitCode, 1);
@@ -209,6 +220,15 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
       fits: false,
     };
     deepStrictEqual(inspected.targetSize, expected);
+    const mismatch = inspected.findings.find(
+      (finding: { code: string }) => finding.code === 'size.target-mismatch',
+    );
+    deepStrictEqual(mismatch.details, {
+      requested: expected.requested,
+      rendered: expected.rendered,
+      minSize: expected.rendered,
+    });
+    ok(mismatch.message.includes('Minimum display size is 319x319.'));
     const alpha = inspected.findings.find(
       (finding: { code: string }) => finding.code === 'alpha.interior',
     );
@@ -241,6 +261,20 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
         /--target-size takes/,
       );
     }
+    const clean = join(dir, 'panel.png');
+    writeFileSync(clean, encodePng(panel(40, 30)));
+    const cleanSheet = join(dir, 'clean-diag.png');
+    process.exitCode = 0;
+    const omitted = JSON.parse(
+      await stdoutOf(['preview', clean, '--cells', 'diagnostics', '--out', cleanSheet]),
+    );
+    strictEqual(process.exitCode, 0);
+    ok(existsSync(cleanSheet));
+    ok(!omitted.cells.some((cell: { label: string }) => cell.label === 'diagnostics'));
+    ok(omitted.cells.length > 0);
+    deepStrictEqual(omitted.omitted, [
+      { label: 'diagnostics', reason: 'no finding marks a place in this image' },
+    ]);
   } finally {
     process.exitCode = previous;
     rmSync(dir, { recursive: true, force: true });
@@ -249,7 +283,7 @@ export async function checksGeneratedPanelCommands(): Promise<void> {
 
 /**
  * @evidence docs/spec.md#atlas-frame-previews Verifies the CLI's sheet against an independently cropped real hover frame and checks selection, geometry and input protection.
- * @evidenceReview docs/spec.md#atlas-frame-previews #ddb6c0b Checked btn-hover's 224 by 49 rectangle at (1,54), stored padding and the atlas checker’s column and row pairs against the assertions.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Rechecked the hover frame sheet and that a missing frame lists the atlas's available names.
  */
 export async function previewsAtlasFrames(): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-frame-preview-'));
@@ -357,7 +391,7 @@ export async function previewsAtlasFrames(): Promise<void> {
       /would overwrite/,
     );
     const lastSheet = readFileSync(out);
-    await rejects(select('HOVER'), /Frame "HOVER" is not in the atlas/);
+    await rejects(select('HOVER'), /Frame "HOVER" is not in the atlas\. Available: tail, meter\./);
     for (const [change, reason] of [
       [{ rotated: true }, /rotated/],
       [{ trimmed: true }, /trimmed/],

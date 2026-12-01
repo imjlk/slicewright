@@ -62,6 +62,7 @@ export {
   renderSlices,
 } from './render.js';
 export type {
+  OmittedPreviewCell,
   PreviewCell,
   PreviewCellLabel,
   PreviewOptions,

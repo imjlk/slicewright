@@ -175,7 +175,7 @@ export function minimumLayoutSize(layout: SliceLayout): { width: number; height:
  * Resolves a requested display size without allocating a raster.
  *
  * @evidence docs/spec.md#preview-sheet Computes the actual size from the fixed segments and fully fixed axes before a preview allocates pixels.
- * @evidenceReview docs/spec.md#preview-sheet #a69a6c3 Compared the resolved sizes for fixed, flexible and zero-minimum axes with the axis-mapping rules.
+ * @evidenceReview docs/spec.md#preview-sheet #aaa1847 Compared the resolved sizes for fixed, flexible and zero-minimum axes with the axis-mapping rules.
  */
 export function renderedLayoutSize(layout: SliceLayout, requested: Size): Size {
   const minimum = minimumLayoutSize(layout);

@@ -150,7 +150,10 @@ export function inspectAtlas(
     findings.push({
       code: 'atlas.frame-missing',
       severity: 'error',
-      message: `Frame "${frameName}" is not in the atlas.`,
+      message: missingAtlasFrameMessage(
+        frameName,
+        entries.map(([key]) => key),
+      ),
     });
   }
   if (frameName === undefined && selected.length === 0) {
@@ -335,19 +338,51 @@ function frameSliceProblem(frame: PhaserAtlasFrame, borders: Scale9Borders): Fin
   return undefined;
 }
 
+/** How many atlas frame names a missing-frame error lists before truncating. */
+const listedMissingFrameNames = 8;
+
+/**
+ * Names a missing atlas frame and lists the frames that are present, truncated
+ * when the atlas is large.
+ *
+ * @evidence docs/spec.md#atlas-frame-previews Names the missing frame and lists available frame names, truncated when the list is long.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Checked the empty, short, duplicate, and truncated lists against the section's missing-frame rule.
+ */
+export function missingAtlasFrameMessage(name: string, frameNames: readonly string[]): string {
+  const unique: string[] = [];
+  for (const frame of frameNames) {
+    if (!unique.includes(frame)) {
+      unique.push(frame);
+    }
+  }
+  if (unique.length === 0) {
+    return `Frame "${name}" is not in the atlas.`;
+  }
+  const shown = unique.slice(0, listedMissingFrameNames);
+  const extra = unique.length - shown.length;
+  const list = extra > 0 ? `${shown.join(', ')}, and ${extra} more` : shown.join(', ');
+  return `Frame "${name}" is not in the atlas. Available: ${list}.`;
+}
+
 /**
  * @evidence docs/spec.md#atlas-frame-previews Selects a single named Phaser frame, checks its rectangle and metadata, and returns its local pixels and recorded layout.
- * @evidenceReview docs/spec.md#atlas-frame-previews #ddb6c0b Checked the selected rectangle and borders against the real hover atlas and traced the fixed-axis fallback for a frame without borders.
+ * @evidenceReview docs/spec.md#atlas-frame-previews #904ed88 Rechecked frame selection and the missing-frame path after it started listing available names, including truncation.
  */
 export function previewAtlasFrame(
   json: unknown,
   name: string,
   image: Raster,
 ): { raster: Raster; layout: SliceLayout } {
-  const matches = readAtlas(json).entries.filter(([key]) => key === name);
+  const entries = readAtlas(json).entries;
+  const matches = entries.filter(([key]) => key === name);
   const frame = matches[0]?.[1];
   if (frame === undefined) {
-    throw new RangeError(`Frame "${name}" is not in the atlas.`);
+    throw new RangeError(
+      missingAtlasFrameMessage(
+        name,
+        entries.map(([key]) => key),
+      ),
+    );
   }
   if (matches.length > 1) {
     throw new RangeError(`Frame "${name}" occurs more than once in the atlas.`);

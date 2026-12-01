@@ -676,7 +676,7 @@ export function publishesManifestSchema(): void {
 
 /**
  * @evidence docs/spec.md#build-target-sizes Checks every requested size on a real button, a fixed-height bar and a resized sprite, including the error fields and skipped pack.
- * @evidenceReview docs/spec.md#build-target-sizes #49e78ec Compared the button's 50x40 minimum with inspect and checked the expected per-piece findings for fixed axes and undersized requests.
+ * @evidenceReview docs/spec.md#build-target-sizes #87d8f11 Rechecked per-piece findings and that a sprite mismatch message names the prepared-size rule.
  */
 export function checksBuildTargetSizes(): void {
   const dir = mkdtempSync(join(tmpdir(), 'slicewright-build-sizes-'));
@@ -768,6 +768,13 @@ export function checksBuildTargetSizes(): void {
       findings[0]?.message.includes(
         'Piece "primary-button" requests 48x32 and renders at 50x40. Minimum display size is 50x40.',
       ),
+    );
+    const tailMismatch = findings.find((finding) => finding.details?.['piece'] === 'bubble-tail');
+    ok(
+      tailMismatch?.message.includes(
+        'Piece "bubble-tail" requests 114x93 and renders at 57x46. Minimum display size is 57x46. A sprite keeps its prepared size unless the piece sets width, height, or scale.',
+      ),
+      tailMismatch?.message,
     );
 
     for (const invalid of [

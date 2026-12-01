@@ -20,7 +20,7 @@ const opaqueAlpha = 224;
  * the partly transparent pixels inside the interior region.
  *
  * @evidence docs/spec.md#preview-diagnostics Locates nonuniform line pairs, tiled-span seams, and partly transparent interior pixels from the findings' details.
- * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Traced a band-only finding through the excluded center and verified a legacy region-only finding still scans the whole region.
+ * @evidenceReview docs/spec.md#preview-diagnostics #29600a0 Traced a band-only finding through the excluded center and verified a legacy region-only finding still scans the whole region.
  */
 export function diagnosticMarkers(
   source: Raster,
@@ -66,7 +66,7 @@ export function diagnosticMarkers(
  * yellow drawn over it, each marker over the ones before.
  *
  * @evidence docs/spec.md#preview-diagnostics Dims the source and draws line markers red and pixel markers yellow.
- * @evidenceReview docs/spec.md#preview-diagnostics #cb4bfcb Reviewed the paint loop. It paints the returned rectangles in order, including only pixels selected for an alpha band.
+ * @evidenceReview docs/spec.md#preview-diagnostics #29600a0 Reviewed the paint loop. It paints the returned rectangles in order, including only pixels selected for an alpha band.
  */
 export function renderDiagnostics(source: Raster, markers: readonly DiagnosticMarker[]): Raster {
   const out = createRaster(source.width, source.height);
